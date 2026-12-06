@@ -1,3 +1,5 @@
+import { studSprites } from './studSprites.generated'
+
 export type StudShapeId =
   | 'round'
   | 'princess'
@@ -13,215 +15,130 @@ export type StudShapeId =
   | 'trillion'
   | 'toi-et-moi'
 
+export type StudMetalId = 'yg' | 'wg'
 export type CaratOption = (typeof caratOptions)[number]
-
-export type FaceUpMm = {
-  /** Face-up length (mm) at 1.00 ct per stone. Width derived when omitted. */
-  lengthMmAt1ct: number
-  /** Face-up width (mm) at 1.00 ct. Defaults to length for rounds / squares. */
-  widthMmAt1ct?: number
-}
 
 export type StudShape = {
   id: StudShapeId
   label: string
-  faceUp: FaceUpMm
   /**
-   * Post point inside the asset (normalized 0–1).
-   * Where the post would exit the back of the setting — usually stone center.
+   * Face-up length × width (mm) at 1.00 ct per stone, long axis vertical.
+   * Must match SIZES in scripts/studs/build_studs.py (the sprites are drawn at these sizes).
+   * Size scales with ∛carat. For 'toi-et-moi' the carat is split across the two stones.
    */
-  post: { x: number; y: number }
-  /** Default orientation: elongated shapes sit vertical. */
-  vertical?: boolean
-  /** Pear tip direction when vertical. */
-  pearPoint?: 'up' | 'down'
+  mmAt1ct: { length: number; width: number }
 }
 
 /**
- * Tunable try-on config. Adjust these values visually; the canvas compositor
- * reads them every render.
+ * Every tunable for the stud try-on lives here.
+ * Ear-photo coordinates are pixels on public/images/tryon/ear.jpg (900 × 1200).
+ * Turn on the dev "Debug anchors" toggle to see the anchor, post and stone box.
  */
 export const studTryOnConfig = {
-  /** Piercing anchor on ear.jpg (normalized). */
-  piercing: { x: 0.5012, y: 0.585 },
+  ear: {
+    src: 'images/tryon/ear.jpg',
+    width: 900,
+    height: 1200,
+    /** Centre of the piercing hole (measured: px 452, 731). Normalized so it works at any size. */
+    piercing: { x: 0.5022, y: 0.6092 },
+    /** Calibration: helix top (y≈87) to lobe bottom (y≈782) on ear.jpg ≈ an average 60 mm ear. */
+    earHeightPx: 695,
+    earHeightMm: 60,
+  },
 
   /**
-   * Ear plate calibration: average adult ear ≈ 60 mm tall.
-   * Measure helix-top → lobe-bottom on ear.jpg and set earHeightPx.
-   * pxPerMm = earHeightPx / earHeightMm (currently 996 / 60 ≈ 16.6).
-   */
-  earHeightPx: 996,
-  earHeightMm: 60,
-  pxPerMm: 16.6,
-
-  /**
-   * Carat options mean weight PER STUD when false = total weight for the pair
-   * (TW). A 4 ct TW pair → 2 ct per stud when caratMeansPerStud is false.
+   * true  = the carat chosen is per stud.
+   * false = the carat is the total weight for the pair (4 ct TW → 2 ct per stud) and the
+   *         label shows "TW".
    */
   caratMeansPerStud: true,
 
-  /** Slight perspective so the stud sits on the lobe plane (deg / skew). */
-  perspective: {
-    rotateDeg: -4,
-    skewXDeg: -2,
-    skewYDeg: 1,
-  },
+  /** Pear direction on the ear. Both are pre-rendered with consistent lighting. */
+  pearPoint: 'up' as 'up' | 'down',
 
-  /** Contact shadow — light comes from upper left. */
-  contactShadow: {
-    offsetXPx: 1.5,
-    offsetYPx: 2.5,
-    blurPx: 4.5,
-    opacity: 0.38,
-    color: 'rgba(62, 38, 24, 1)',
-  },
+  /** The lobe faces the camera with a small yaw; sit the stud on that plane. */
+  perspective: { rotateDeg: -2, scaleX: 0.96 },
 
-  /** Soft AO ring under the setting. */
-  ambientOcclusion: {
-    spreadPx: 3,
-    opacity: 0.22,
-    color: 'rgba(70, 42, 28, 1)',
-  },
+  /** Soft contact shadow on the skin — light comes from the upper left, so it falls down-right. */
+  contactShadow: { color: 'rgba(58, 26, 16, 0.42)', blurMm: 0.55, offsetMm: { x: 0.22, y: 0.32 } },
 
-  /** Warm / soften the stone to match ear photo. */
+  /** Tight occlusion right where the prongs and setting meet the skin. */
+  ambientOcclusion: { color: 'rgba(52, 22, 14, 0.5)', blurMm: 0.14, offsetMm: { x: 0.05, y: 0.08 } },
+
+  /**
+   * Match the photo (warm, low-key; brightest skin luma ≈ 127): applied to the stud only,
+   * as cheap fills (no pixel readback). amount 0 = off.
+   */
   colorMatch: {
-    warmth: 0.08,
-    contrast: 0.88,
-    brightness: 0.94,
-    saturate: 0.92,
+    /** warm the stone/metal toward the photo's colour temperature */
+    warm: { color: 'rgb(214, 160, 120)', amount: 0.07 },
+    /** pull highlights/contrast toward a mid tone so the stone isn't brighter than the skin */
+    flatten: { color: 'rgb(120, 96, 86)', amount: 0.05 },
   },
 
-  /** Match photo softness + grain. */
+  /** The photo is soft and grainy; the stud must not be crisper than it. */
   softness: {
-    blurPx: 0.55,
-    grainOpacity: 0.09,
+    /** css px; uses canvas filter where supported (skipped elsewhere) */
+    blurPx: 0.35,
+    /** monochrome grain on the stud only (0–1), fixed tile so it never shimmers */
+    grain: 0.07,
   },
 
-  /** Dev-only: draw piercing + post + bounding box. */
-  debug: false,
-} as const
+  metals: [
+    { id: 'yg' as StudMetalId, label: 'Yellow gold' },
+    { id: 'wg' as StudMetalId, label: 'White gold' },
+  ],
+}
 
-/** Approximate face-up mm tables (per stone at 1.00 ct). Scaled by ∛carat. */
 export const studShapes: StudShape[] = [
-  { id: 'round', label: 'Round', faceUp: { lengthMmAt1ct: 6.4 }, post: { x: 0.5, y: 0.5 } },
-  {
-    id: 'princess',
-    label: 'Princess',
-    faceUp: { lengthMmAt1ct: 5.5 },
-    post: { x: 0.5, y: 0.5 },
-  },
-  {
-    id: 'cushion',
-    label: 'Cushion',
-    faceUp: { lengthMmAt1ct: 5.9, widthMmAt1ct: 5.6 },
-    post: { x: 0.5, y: 0.5 },
-  },
-  {
-    id: 'radiant',
-    label: 'Radiant',
-    faceUp: { lengthMmAt1ct: 6.5, widthMmAt1ct: 5.5 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
-  {
-    id: 'oval',
-    label: 'Oval',
-    faceUp: { lengthMmAt1ct: 7.7, widthMmAt1ct: 5.4 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
-  {
-    id: 'pear',
-    label: 'Pear',
-    faceUp: { lengthMmAt1ct: 8.5, widthMmAt1ct: 5.5 },
-    post: { x: 0.5, y: 0.55 },
-    vertical: true,
-    pearPoint: 'up',
-  },
-  {
-    id: 'marquise',
-    label: 'Marquise',
-    faceUp: { lengthMmAt1ct: 10.0, widthMmAt1ct: 5.0 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
-  {
-    id: 'emerald',
-    label: 'Emerald',
-    faceUp: { lengthMmAt1ct: 7.0, widthMmAt1ct: 5.2 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
-  {
-    id: 'asscher',
-    label: 'Asscher',
-    faceUp: { lengthMmAt1ct: 5.5 },
-    post: { x: 0.5, y: 0.5 },
-  },
-  {
-    id: 'baguette',
-    label: 'Baguette',
-    faceUp: { lengthMmAt1ct: 7.2, widthMmAt1ct: 3.0 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
-  { id: 'heart', label: 'Heart', faceUp: { lengthMmAt1ct: 6.5 }, post: { x: 0.5, y: 0.52 } },
-  {
-    id: 'trillion',
-    label: 'Trillion',
-    faceUp: { lengthMmAt1ct: 6.5 },
-    post: { x: 0.5, y: 0.55 },
-  },
-  {
-    id: 'toi-et-moi',
-    label: 'Pear & emerald',
-    faceUp: { lengthMmAt1ct: 11.5, widthMmAt1ct: 7.0 },
-    post: { x: 0.5, y: 0.5 },
-    vertical: true,
-  },
+  { id: 'round', label: 'Round', mmAt1ct: { length: 6.4, width: 6.4 } },
+  { id: 'princess', label: 'Princess', mmAt1ct: { length: 5.5, width: 5.5 } },
+  { id: 'cushion', label: 'Cushion', mmAt1ct: { length: 5.8, width: 5.6 } },
+  { id: 'radiant', label: 'Radiant', mmAt1ct: { length: 6.5, width: 5.5 } },
+  { id: 'oval', label: 'Oval', mmAt1ct: { length: 7.7, width: 5.4 } },
+  { id: 'pear', label: 'Pear', mmAt1ct: { length: 8.5, width: 5.5 } },
+  { id: 'marquise', label: 'Marquise', mmAt1ct: { length: 10.0, width: 5.0 } },
+  { id: 'emerald', label: 'Emerald', mmAt1ct: { length: 7.0, width: 5.2 } },
+  { id: 'asscher', label: 'Asscher', mmAt1ct: { length: 5.5, width: 5.5 } },
+  { id: 'baguette', label: 'Baguette', mmAt1ct: { length: 8.0, width: 4.0 } },
+  { id: 'heart', label: 'Heart', mmAt1ct: { length: 6.5, width: 6.8 } },
+  { id: 'trillion', label: 'Trillion', mmAt1ct: { length: 6.6, width: 7.2 } },
+  // two 0.5 ct stones per 1 ct on a diagonal; overall piece measured from the sprite
+  { id: 'toi-et-moi', label: 'Pear & emerald', mmAt1ct: { length: 11.0, width: 8.9 } },
 ]
 
 export const caratOptions = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] as const
 
-/** Round face-up diameter (mm) reference checkpoints. */
-export const roundDiameterMm: Record<number, number> = {
-  0.5: 5.1,
-  0.75: 5.8,
-  1: 6.4,
-  1.5: 7.4,
-  2: 8.1,
-  2.5: 8.7,
-  3: 9.3,
-  3.5: 9.8,
-  4: 10.2,
+export type StudSprite = { w: number; h: number; post: { x: number; y: number }; pxPerMm: number }
+
+/** Sprite key for a shape (pear has up/down renders). */
+export function studSpriteKey(shape: StudShapeId): keyof typeof studSprites {
+  if (shape === 'pear') return studTryOnConfig.pearPoint === 'down' ? 'pear-down' : 'pear-up'
+  return shape
 }
 
-export function caratScale(carat: number): number {
-  return Math.cbrt(carat)
+export function studSprite(shape: StudShapeId): StudSprite {
+  return studSprites[studSpriteKey(shape)] as StudSprite
 }
 
-export function effectiveCarat(carat: number): number {
+export function studSpriteSrc(shape: StudShapeId, metal: StudMetalId): string {
+  return `images/tryon/studs/${studSpriteKey(shape)}-${metal}.png`
+}
+
+/** Carat of ONE stud for the labeled option. */
+export function caratPerStud(carat: number): number {
   return studTryOnConfig.caratMeansPerStud ? carat : carat / 2
 }
 
-/** Face-up size in mm for a shape at the given labeled carat. */
-export function faceUpMm(shape: StudShape, carat: number): { lengthMm: number; widthMm: number } {
-  const ct = effectiveCarat(carat)
-  const scale = caratScale(ct)
-  const lengthMm = shape.faceUp.lengthMmAt1ct * scale
-  const widthMm = (shape.faceUp.widthMmAt1ct ?? shape.faceUp.lengthMmAt1ct) * scale
-  return { lengthMm, widthMm }
+/** Ear-photo pixels per real millimetre. */
+export function earPxPerMm(): number {
+  return studTryOnConfig.ear.earHeightPx / studTryOnConfig.ear.earHeightMm
 }
 
-/** Display width of the stud asset in CSS px for a given ear preview width. */
-export function studDisplayWidthPx(shape: StudShape, carat: number, earPreviewWidthPx: number): number {
-  const { widthMm, lengthMm } = faceUpMm(shape, carat)
-  // Asset is letterboxed square; size by the larger face-up axis so the stone
-  // matches real mm inside the square frame (~stone fills ~78% of asset).
-  const stoneMm = Math.max(widthMm, lengthMm)
-  const stonePx = stoneMm * studTryOnConfig.pxPerMm * (earPreviewWidthPx / 900)
-  const assetFill = 0.78
-  return stonePx / assetFill
+/** Face-up size (mm) of one stud at the labeled carat. */
+export function faceUpMm(shape: StudShape, carat: number) {
+  const k = Math.cbrt(caratPerStud(carat))
+  return { length: shape.mmAt1ct.length * k, width: shape.mmAt1ct.width * k }
 }
 
 export function formatCarat(carat: number): string {
