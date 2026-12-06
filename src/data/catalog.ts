@@ -91,6 +91,7 @@ export const featuredPieceIds: string[] = [
   'earrings-pear-basket',
   'earrings-emerald-basket',
   'earrings-oval-basket',
+  'earrings-toi-et-moi',
   'pendant',
   'bracelet-heart',
 ]
@@ -452,6 +453,156 @@ export const catalogPieces: CatalogPiece[] = [
       {
         src: 'images/products/oval-studs/profile.jpg',
         alt: 'Three-quarter side view of oval studs showing how stones sit in white gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-round-basket',
+    title: 'Round basket studs',
+    line: 'earrings',
+    image: 'images/products/round-studs/cover.jpg',
+    alt: '14K yellow gold round diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Round brilliant studs in 14K yellow gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/round-studs/cover.jpg',
+        alt: 'Front view of matched round diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/round-studs/face.jpg',
+        alt: 'Macro close-up of round brilliant face, facets, and yellow gold prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/round-studs/angle.jpg',
+        alt: 'True side elevation of round basket stud showing basket height, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/round-studs/profile.jpg',
+        alt: 'Three-quarter side view of round studs showing how stones sit in yellow gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-asscher-basket',
+    title: 'Asscher basket studs',
+    line: 'earrings',
+    image: 'images/products/asscher-studs/cover.jpg',
+    alt: '14K yellow gold Asscher-cut diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Asscher-cut studs in 14K yellow gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/asscher-studs/cover.jpg',
+        alt: 'Front view of matched Asscher-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/asscher-studs/face.jpg',
+        alt: 'Macro close-up of Asscher-cut face, step facets, and yellow gold corner prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/asscher-studs/angle.jpg',
+        alt: 'True side elevation of Asscher basket stud showing basket height, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/asscher-studs/profile.jpg',
+        alt: 'Three-quarter side view of Asscher studs showing how stones sit in yellow gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-princess-basket',
+    title: 'Princess basket studs',
+    line: 'earrings',
+    image: 'images/products/princess-studs/cover.jpg',
+    alt: '14K yellow gold princess-cut diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Princess-cut studs in 14K yellow gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/princess-studs/cover.jpg',
+        alt: 'Front view of matched princess-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/princess-studs/face.jpg',
+        alt: 'Macro close-up of princess-cut face, facets, and yellow gold corner prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/princess-studs/angle.jpg',
+        alt: 'True side elevation of princess basket stud showing basket height, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/princess-studs/profile.jpg',
+        alt: 'Three-quarter side view of princess studs showing how stones sit in yellow gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-cushion-basket',
+    title: 'Cushion basket studs',
+    line: 'earrings',
+    image: 'images/products/cushion-studs/cover.jpg',
+    alt: '14K yellow gold cushion-cut diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Cushion-cut studs in 14K yellow gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/cushion-studs/cover.jpg',
+        alt: 'Front view of matched cushion-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/cushion-studs/face.jpg',
+        alt: 'Macro close-up of cushion-cut face, facets, and yellow gold prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/cushion-studs/angle.jpg',
+        alt: 'True side elevation of cushion basket stud showing basket height, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/cushion-studs/profile.jpg',
+        alt: 'Three-quarter side view of cushion studs showing how stones sit in yellow gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-toi-et-moi',
+    title: 'Pear & emerald studs',
+    line: 'earrings',
+    image: 'images/products/toi-et-moi-studs/cover.jpg',
+    alt: '14K yellow gold Toi et Moi studs pairing pear and emerald-cut diamonds on cream silk',
+    blurb: 'Toi et Moi studs pairing pear and emerald cuts in 14K yellow gold baskets.',
+    shots: [
+      {
+        src: 'images/products/toi-et-moi-studs/cover.jpg',
+        alt: 'Front view of matched pear and emerald Toi et Moi studs in 14K yellow gold on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/toi-et-moi-studs/face.jpg',
+        alt: 'Macro close-up of pear and emerald faces with yellow gold three- and four-prong baskets',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/toi-et-moi-studs/angle.jpg',
+        alt: 'True side elevation of Toi et Moi stud showing dual baskets, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/toi-et-moi-studs/profile.jpg',
+        alt: 'Three-quarter side view of pear and emerald studs showing how stones sit in yellow gold baskets',
         label: 'Side',
       },
     ],
