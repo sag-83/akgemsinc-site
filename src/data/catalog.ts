@@ -88,6 +88,7 @@ export const featuredPieceIds: string[] = [
   'bracelet-emerald-tennis',
   'bracelet-pear',
   'bracelet-multi-shape',
+  'bracelet-mixed-bezel',
   'earrings-pear-basket',
   'earrings-emerald-basket',
   'earrings-oval-basket',
@@ -213,6 +214,47 @@ export const catalogPieces: CatalogPiece[] = [
       {
         src: 'images/products/emerald-tennis/clasp.jpg',
         alt: 'Clasp on yellow gold emerald-cut tennis bracelet',
+        label: 'Clasp',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-mixed-bezel',
+    title: 'Mixed-shape bezel bracelet',
+    line: 'bracelets',
+    image: 'images/products/mixed-bezel-bracelet/cover.jpg',
+    alt: 'Yellow gold bezel-set bracelet with alternating round, oval, and marquise diamonds',
+    blurb:
+      'Yellow gold bezel links in a repeating mixed-shape line — round, oval, and marquise diamonds.',
+    shots: [
+      {
+        src: 'images/products/mixed-bezel-bracelet/cover.jpg',
+        alt: 'Yellow gold mixed-shape bezel bracelet overview with clasp',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/mixed-bezel-bracelet/face.jpg',
+        alt: 'Close diagonal view of marquise and round bezel-set diamonds',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/mixed-bezel-bracelet/angle.jpg',
+        alt: 'Angled view of round, oval, and marquise diamonds in yellow gold bezels',
+        label: 'Angle',
+      },
+      {
+        src: 'images/products/mixed-bezel-bracelet/profile.jpg',
+        alt: 'Top view of alternating round and oval bezel links',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/mixed-bezel-bracelet/detail.jpg',
+        alt: 'Line view of mixed-shape bezel bracelet toward the clasp',
+        label: 'Line',
+      },
+      {
+        src: 'images/products/mixed-bezel-bracelet/clasp.jpg',
+        alt: 'Box clasp tongue on yellow gold mixed-shape bezel bracelet',
         label: 'Clasp',
       },
     ],
