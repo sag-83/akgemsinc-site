@@ -138,7 +138,7 @@ export function ProductDetail({ piece, onClose }: ProductDetailProps) {
                       index === shotIndex ? 'opacity-100' : 'opacity-55 hover:opacity-85'
                     }`}
                     aria-label={`Show ${item.label}`}
-                    aria-current={index === shotIndex}
+                    aria-current={index === shotIndex ? true : undefined}
                   >
                     <div
                       className={`overflow-hidden border ${
