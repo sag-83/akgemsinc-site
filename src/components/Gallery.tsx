@@ -111,7 +111,9 @@ export function Gallery({ active }: GalleryProps) {
                     width={900}
                     height={1125}
                     loading="lazy"
-                    className="aspect-[4/5] w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.33,1,0.68,1)] hover:scale-[1.02]"
+                    className={`aspect-[4/5] w-full transition-transform duration-500 ease-[var(--ease-out)] hover:scale-[1.015] ${
+                      piece.line === 'earrings' ? 'object-contain' : 'object-cover'
+                    }`}
                   />
                 </div>
                 <div className="mt-4 flex items-baseline justify-between gap-4">

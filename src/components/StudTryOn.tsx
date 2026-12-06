@@ -10,10 +10,10 @@ import {
 } from '../data/studTryOn'
 
 /** Pierce-point anchor on the ear plate (percent of frame). */
-const ANCHOR = { left: '61%', top: '58%' }
+const ANCHOR = { left: '46%', top: '62%' }
 
 /** Base width of a 1ct round as % of the preview frame width. */
-const BASE_WIDTH_PCT = 11.5
+const BASE_WIDTH_PCT = 13
 
 export function StudTryOn() {
   const [shapeId, setShapeId] = useState<StudShapeId>('round')
@@ -46,24 +46,24 @@ export function StudTryOn() {
               <img
                 src={asset('images/tryon/ear.jpg')}
                 alt="Close-up of an earlobe for stud placement preview"
-                width={1280}
-                height={720}
-                className="aspect-video w-full object-cover"
+                width={864}
+                height={1152}
+                className="aspect-[3/4] w-full object-cover"
               />
               <img
                 key={`${shape.id}-${carat}`}
                 src={asset(`images/tryon/${shape.id}.png`)}
                 alt={`${shape.label} stud at ${formatCarat(carat)}`}
-                width={512}
-                height={512}
-                className="pointer-events-none absolute z-10 origin-center transition-[width,transform] duration-500 ease-[var(--ease-out)]"
+                width={640}
+                height={640}
+                className="pointer-events-none absolute z-10 origin-center transition-[width,transform] duration-300 ease-[var(--ease-out)]"
                 style={{
                   left: ANCHOR.left,
                   top: ANCHOR.top,
                   width: `${studWidthPct}%`,
                   height: 'auto',
                   transform: 'translate(-50%, -50%)',
-                  filter: 'drop-shadow(0 2px 4px rgba(40, 28, 16, 0.28))',
+                  filter: 'drop-shadow(0 1px 3px rgba(30, 20, 12, 0.35))',
                 }}
               />
             </div>

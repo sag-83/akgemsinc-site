@@ -35,7 +35,7 @@ export const studShapes: StudShape[] = [
   { id: 'marquise', label: 'Marquise', widthFactor: 1.2 },
   { id: 'emerald', label: 'Emerald', widthFactor: 1.08 },
   { id: 'asscher', label: 'Asscher', widthFactor: 0.92 },
-  { id: 'baguette', label: 'Baguette', widthFactor: 1.15 },
+  { id: 'baguette', label: 'Baguette', widthFactor: 0.72 },
   { id: 'heart', label: 'Heart', widthFactor: 1 },
   { id: 'trillion', label: 'Trillion', widthFactor: 1.02 },
   { id: 'toi-et-moi', label: 'Pear & emerald', widthFactor: 1.55 },

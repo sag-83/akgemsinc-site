@@ -15,7 +15,10 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     if (reduced) return
 
     const lenis = new Lenis({
-      duration: 1.1,
+      // Snappier wheel tracking — duration-based easing felt sluggish.
+      lerp: 0.14,
+      wheelMultiplier: 1.05,
+      touchMultiplier: 1.15,
       smoothWheel: true,
     })
 
@@ -26,7 +29,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     }
 
     gsap.ticker.add(tick)
-    gsap.ticker.lagSmoothing(0)
+    gsap.ticker.lagSmoothing(500)
 
     return () => {
       gsap.ticker.remove(tick)

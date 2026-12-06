@@ -371,7 +371,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-pear-basket',
     title: 'Pear basket studs',
     line: 'earrings',
-    image: 'images/products/pear-studs/cover.jpg',
+    image: 'images/products/pear-studs/card.jpg',
     alt: '14K yellow gold pear-shape diamond studs in three-prong basket settings on cream silk',
     blurb: 'Fancy-shape pear studs in 14K yellow gold three-prong basket settings.',
     shots: [
@@ -401,7 +401,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-emerald-basket',
     title: 'Emerald basket studs',
     line: 'earrings',
-    image: 'images/products/emerald-studs/cover.jpg',
+    image: 'images/products/emerald-studs/card.jpg',
     alt: '14K yellow gold emerald-cut diamond studs in four-prong basket settings on cream silk',
     blurb: 'Emerald-cut studs in 14K yellow gold four-prong basket settings.',
     shots: [
@@ -431,7 +431,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-oval-basket',
     title: 'Oval basket studs',
     line: 'earrings',
-    image: 'images/products/oval-studs/cover.jpg',
+    image: 'images/products/oval-studs/card.jpg',
     alt: '14K white gold oval diamond studs in four-prong basket settings on cream silk',
     blurb: 'Oval studs in 14K white gold four-prong basket settings.',
     shots: [
@@ -461,7 +461,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-round-basket',
     title: 'Round basket studs',
     line: 'earrings',
-    image: 'images/products/round-studs/cover.jpg',
+    image: 'images/products/round-studs/card.jpg',
     alt: '14K yellow gold round diamond studs in four-prong basket settings on cream silk',
     blurb: 'Round brilliant studs in 14K yellow gold four-prong basket settings.',
     shots: [
@@ -491,7 +491,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-asscher-basket',
     title: 'Asscher basket studs',
     line: 'earrings',
-    image: 'images/products/asscher-studs/cover.jpg',
+    image: 'images/products/asscher-studs/card.jpg',
     alt: '14K yellow gold Asscher-cut diamond studs in four-prong basket settings on cream silk',
     blurb: 'Asscher-cut studs in 14K yellow gold four-prong basket settings.',
     shots: [
@@ -521,7 +521,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-princess-basket',
     title: 'Princess basket studs',
     line: 'earrings',
-    image: 'images/products/princess-studs/cover.jpg',
+    image: 'images/products/princess-studs/card.jpg',
     alt: '14K yellow gold princess-cut diamond studs in four-prong basket settings on cream silk',
     blurb: 'Princess-cut studs in 14K yellow gold four-prong basket settings.',
     shots: [
@@ -551,7 +551,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-cushion-basket',
     title: 'Cushion basket studs',
     line: 'earrings',
-    image: 'images/products/cushion-studs/cover.jpg',
+    image: 'images/products/cushion-studs/card.jpg',
     alt: '14K yellow gold cushion-cut diamond studs in four-prong basket settings on cream silk',
     blurb: 'Cushion-cut studs in 14K yellow gold four-prong basket settings.',
     shots: [
@@ -581,7 +581,7 @@ export const catalogPieces: CatalogPiece[] = [
     id: 'earrings-toi-et-moi',
     title: 'Pear & emerald studs',
     line: 'earrings',
-    image: 'images/products/toi-et-moi-studs/cover.jpg',
+    image: 'images/products/toi-et-moi-studs/card.jpg',
     alt: '14K yellow gold Toi et Moi studs pairing pear and emerald-cut diamonds on cream silk',
     blurb: 'Toi et Moi studs pairing pear and emerald cuts in 14K yellow gold baskets.',
     shots: [
