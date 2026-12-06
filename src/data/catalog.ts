@@ -89,6 +89,7 @@ export const featuredPieceIds: string[] = [
   'bracelet-pear',
   'bracelet-multi-shape',
   'earrings-pear-basket',
+  'earrings-emerald-basket',
   'pendant',
   'bracelet-heart',
 ]
@@ -390,6 +391,36 @@ export const catalogPieces: CatalogPiece[] = [
       {
         src: 'images/products/pear-studs/profile.jpg',
         alt: 'Angled side view of pear studs showing open yellow gold basket and posts',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-emerald-basket',
+    title: 'Emerald basket studs',
+    line: 'earrings',
+    image: 'images/products/emerald-studs/cover.jpg',
+    alt: '14K yellow gold emerald-cut diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Emerald-cut studs in 14K yellow gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/emerald-studs/cover.jpg',
+        alt: 'Pair of emerald-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/emerald-studs/face.jpg',
+        alt: 'Three-quarter view of emerald-cut studs showing step facets and yellow gold corner prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/emerald-studs/angle.jpg',
+        alt: 'Side view of emerald basket studs showing open yellow gold gallery and posts',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/emerald-studs/profile.jpg',
+        alt: 'Angled side view of emerald-cut studs with four-prong yellow gold baskets',
         label: 'Side',
       },
     ],
