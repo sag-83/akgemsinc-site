@@ -223,38 +223,38 @@ export const catalogPieces: CatalogPiece[] = [
     title: 'Mixed-shape bezel bracelet',
     line: 'bracelets',
     image: 'images/products/mixed-bezel-bracelet/cover.jpg',
-    alt: 'Yellow gold bezel-set bracelet with alternating round, oval, and marquise diamonds',
+    alt: 'Yellow gold mixed-shape bezel bracelet with round, oval, and marquise diamonds on cream silk',
     blurb:
       'Yellow gold bezel links in a repeating mixed-shape line — round, oval, and marquise diamonds.',
     shots: [
       {
         src: 'images/products/mixed-bezel-bracelet/cover.jpg',
-        alt: 'Yellow gold mixed-shape bezel bracelet overview with clasp',
+        alt: 'Yellow gold mixed-shape bezel bracelet on cream silk with clasp',
         label: 'Overview',
       },
       {
         src: 'images/products/mixed-bezel-bracelet/face.jpg',
-        alt: 'Close diagonal view of marquise and round bezel-set diamonds',
+        alt: 'Close view of round and oval bezel-set diamonds on cream silk',
         label: 'Detail',
       },
       {
         src: 'images/products/mixed-bezel-bracelet/angle.jpg',
-        alt: 'Angled view of round, oval, and marquise diamonds in yellow gold bezels',
+        alt: 'Angled view of mixed-shape bezel bracelet on cream silk',
         label: 'Angle',
       },
       {
         src: 'images/products/mixed-bezel-bracelet/profile.jpg',
-        alt: 'Top view of alternating round and oval bezel links',
+        alt: 'Profile of alternating bezel links on cream silk',
         label: 'Profile',
       },
       {
         src: 'images/products/mixed-bezel-bracelet/detail.jpg',
-        alt: 'Line view of mixed-shape bezel bracelet toward the clasp',
+        alt: 'Line of mixed-shape bezel bracelet toward the clasp on cream silk',
         label: 'Line',
       },
       {
         src: 'images/products/mixed-bezel-bracelet/clasp.jpg',
-        alt: 'Box clasp tongue on yellow gold mixed-shape bezel bracelet',
+        alt: 'Box clasp on yellow gold mixed-shape bezel bracelet on cream silk',
         label: 'Clasp',
       },
     ],

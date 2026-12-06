@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   catalogPieces,
   featuredPieceIds,
@@ -25,16 +25,46 @@ export function Gallery({ active }: GalleryProps) {
   const [index, setIndex] = useState(0)
   const [selected, setSelected] = useState<CatalogPiece | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startScroll: number
+    moved: boolean
+  } | null>(null)
+  const suppressClick = useRef(false)
 
   useEffect(() => {
     setIndex(0)
     setSelected(null)
+    const node = scrollerRef.current
+    if (node) node.scrollTo({ left: 0, behavior: 'instant' in node ? 'instant' : 'auto' })
   }, [active])
 
   useEffect(() => {
-    const node = scrollerRef.current?.querySelector<HTMLElement>(`[data-slide="${index}"]`)
-    node?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-  }, [index])
+    const scroller = scrollerRef.current
+    if (!scroller) return
+
+    const onScroll = () => {
+      if (dragRef.current) return
+      const slides = Array.from(scroller.querySelectorAll<HTMLElement>('[data-slide]'))
+      if (!slides.length) return
+      const mid = scroller.scrollLeft + scroller.clientWidth / 2
+      let best = 0
+      let bestDist = Number.POSITIVE_INFINITY
+      slides.forEach((slide, i) => {
+        const center = slide.offsetLeft + slide.offsetWidth / 2
+        const dist = Math.abs(center - mid)
+        if (dist < bestDist) {
+          bestDist = dist
+          best = i
+        }
+      })
+      setIndex((current) => (current === best ? current : best))
+    }
+
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [pieces.length])
 
   const current = pieces[Math.min(index, Math.max(pieces.length - 1, 0))]
   const lineName = productLines.find((line) => line.id === active)?.name
@@ -43,6 +73,46 @@ export function Gallery({ active }: GalleryProps) {
     active === 'all'
       ? 'A short selection of signature pieces. Open a product line above for the full book.'
       : `Full ${lineName?.toLowerCase() ?? 'line'} catalog.`
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScroll: scroller.scrollLeft,
+      moved: false,
+    }
+    scroller.setPointerCapture(event.pointerId)
+  }
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    const scroller = scrollerRef.current
+    if (!drag || !scroller || drag.pointerId !== event.pointerId) return
+    const delta = event.clientX - drag.startX
+    if (Math.abs(delta) > 6) drag.moved = true
+    scroller.scrollLeft = drag.startScroll - delta
+  }
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    const scroller = scrollerRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    dragRef.current = null
+    if (drag.moved) {
+      suppressClick.current = true
+      window.setTimeout(() => {
+        suppressClick.current = false
+      }, 80)
+    }
+    try {
+      scroller?.releasePointerCapture(event.pointerId)
+    } catch {
+      // ignore
+    }
+  }
 
   return (
     <section id="catalog" className="bg-[var(--bg)] py-[clamp(4.5rem,9vw,7.5rem)]">
@@ -67,26 +137,6 @@ export function Gallery({ active }: GalleryProps) {
             </a>
           ) : null}
         </div>
-        {pieces.length > 1 ? (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="btn btn-ghost min-h-11 px-4"
-              onClick={() => setIndex((value) => (value - 1 + pieces.length) % pieces.length)}
-              aria-label="Previous piece"
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost min-h-11 px-4"
-              onClick={() => setIndex((value) => (value + 1) % pieces.length)}
-              aria-label="Next piece"
-            >
-              Next
-            </button>
-          </div>
-        ) : null}
       </div>
 
       {pieces.length === 0 ? (
@@ -97,7 +147,12 @@ export function Gallery({ active }: GalleryProps) {
         <>
           <div
             ref={scrollerRef}
-            className="flex snap-x snap-mandatory gap-5 overflow-x-auto px-[var(--page)] pb-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex cursor-grab snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-[var(--page)] pb-4 active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            aria-label={`${heading} pieces`}
           >
             {pieces.map((piece, i) => (
               <button
@@ -105,6 +160,7 @@ export function Gallery({ active }: GalleryProps) {
                 type="button"
                 data-slide={i}
                 onClick={() => {
+                  if (suppressClick.current) return
                   setIndex(i)
                   setSelected(piece)
                 }}
@@ -119,7 +175,8 @@ export function Gallery({ active }: GalleryProps) {
                     width={900}
                     height={1125}
                     loading="lazy"
-                    className={`aspect-[4/5] w-full transition-transform duration-500 ease-[var(--ease-out)] hover:scale-[1.015] ${
+                    draggable={false}
+                    className={`pointer-events-none aspect-[4/5] w-full transition-transform duration-500 ease-[var(--ease-out)] ${
                       piece.line === 'earrings' ? 'object-contain' : 'object-cover'
                     }`}
                   />

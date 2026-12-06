@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { CatalogPiece } from '../data/catalog'
 import { productLines } from '../data/catalog'
 import { contact } from '../data/contact'
@@ -12,23 +12,21 @@ type ProductDetailProps = {
 export function ProductDetail({ piece, onClose }: ProductDetailProps) {
   const titleId = useId()
   const [shotIndex, setShotIndex] = useState(0)
-  const scrollerRef = useRef<HTMLDivElement>(null)
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const scrollingFromThumb = useRef(false)
+  const dragRef = useRef<{ x: number; active: boolean } | null>(null)
   const shots = piece.shots.length > 0 ? piece.shots : [{ src: piece.image, alt: piece.alt, label: 'Cover' }]
   const lineName = productLines.find((line) => line.id === piece.line)?.name
+  const active = shots[shotIndex] ?? shots[0]
 
   useEffect(() => {
     setShotIndex(0)
-    const node = scrollerRef.current
-    if (node) node.scrollTo({ left: 0, behavior: 'instant' in node ? 'instant' : 'auto' })
   }, [piece.id])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
-      if (event.key === 'ArrowRight') goTo((shotIndex + 1) % shots.length)
-      if (event.key === 'ArrowLeft') goTo((shotIndex - 1 + shots.length) % shots.length)
+      if (event.key === 'ArrowRight') setShotIndex((i) => (i + 1) % shots.length)
+      if (event.key === 'ArrowLeft') setShotIndex((i) => (i - 1 + shots.length) % shots.length)
     }
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -37,25 +35,7 @@ export function ProductDetail({ piece, onClose }: ProductDetailProps) {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKey)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, shots.length, shotIndex])
-
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    if (!scroller) return
-
-    const onScroll = () => {
-      if (scrollingFromThumb.current) return
-      const width = scroller.clientWidth
-      if (width < 1) return
-      const next = Math.round(scroller.scrollLeft / width)
-      const clamped = Math.max(0, Math.min(shots.length - 1, next))
-      setShotIndex((current) => (current === clamped ? current : clamped))
-    }
-
-    scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => scroller.removeEventListener('scroll', onScroll)
-  }, [shots.length])
+  }, [onClose, shots.length])
 
   useEffect(() => {
     thumbRefs.current[shotIndex]?.scrollIntoView({
@@ -66,17 +46,22 @@ export function ProductDetail({ piece, onClose }: ProductDetailProps) {
   }, [shotIndex])
 
   const goTo = (index: number) => {
-    const scroller = scrollerRef.current
-    setShotIndex(index)
-    if (!scroller) return
-    scrollingFromThumb.current = true
-    scroller.scrollTo({
-      left: index * scroller.clientWidth,
-      behavior: 'smooth',
-    })
-    window.setTimeout(() => {
-      scrollingFromThumb.current = false
-    }, 420)
+    setShotIndex(Math.max(0, Math.min(shots.length - 1, index)))
+  }
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = { x: event.clientX, active: true }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    dragRef.current = null
+    if (!drag?.active) return
+    const delta = event.clientX - drag.x
+    if (Math.abs(delta) < 48) return
+    if (delta < 0) goTo(shotIndex + 1)
+    else goTo(shotIndex - 1)
   }
 
   return (
@@ -107,21 +92,24 @@ export function ProductDetail({ piece, onClose }: ProductDetailProps) {
         <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.85fr)]">
           <div className="bg-[var(--bg-deep)]">
             <div
-              ref={scrollerRef}
-              className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              aria-label={`${piece.title} photos`}
+              className="relative touch-pan-y select-none overflow-hidden"
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => {
+                dragRef.current = null
+              }}
+              role="img"
+              aria-label={`${piece.title} — ${active.label}`}
             >
-              {shots.map((item) => (
-                <img
-                  key={`${item.src}-${item.label}`}
-                  src={asset(item.src)}
-                  alt={item.alt}
-                  width={1600}
-                  height={900}
-                  draggable={false}
-                  className="aspect-[16/10] w-full shrink-0 snap-center object-cover"
-                />
-              ))}
+              <img
+                key={`${active.src}-${shotIndex}`}
+                src={asset(active.src)}
+                alt={active.alt}
+                width={1600}
+                height={900}
+                draggable={false}
+                className="aspect-[16/10] w-full object-cover animate-[fadeIn_220ms_ease]"
+              />
             </div>
 
             {shots.length > 1 ? (
