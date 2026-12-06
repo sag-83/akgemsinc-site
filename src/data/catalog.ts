@@ -375,22 +375,22 @@ export const catalogPieces: CatalogPiece[] = [
     shots: [
       {
         src: 'images/products/pear-studs/cover.jpg',
-        alt: 'Pair of pear-shape diamond studs in 14K yellow gold basket settings on cream silk',
+        alt: 'Front view of matched pear-shape diamond studs in 14K yellow gold three-prong baskets on cream silk',
         label: 'Overview',
       },
       {
         src: 'images/products/pear-studs/face.jpg',
-        alt: 'Three-quarter view of pear diamond studs showing natural facet sparkle and yellow gold baskets',
+        alt: 'Macro close-up of pear diamond face, facets, and yellow gold V-tip and base prongs',
         label: 'Detail',
       },
       {
         src: 'images/products/pear-studs/angle.jpg',
-        alt: 'Side profile of pear basket studs with posts facing inward on cream silk',
+        alt: 'True side elevation of pear basket stud showing basket height, gallery, and post',
         label: 'Profile',
       },
       {
         src: 'images/products/pear-studs/profile.jpg',
-        alt: 'Angled side view of pear studs showing open yellow gold basket and posts',
+        alt: 'Three-quarter side view of pear studs showing how stones sit in yellow gold baskets',
         label: 'Side',
       },
     ],
@@ -405,22 +405,22 @@ export const catalogPieces: CatalogPiece[] = [
     shots: [
       {
         src: 'images/products/emerald-studs/cover.jpg',
-        alt: 'Pair of emerald-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
+        alt: 'Front view of matched emerald-cut diamond studs in 14K yellow gold four-prong baskets on cream silk',
         label: 'Overview',
       },
       {
         src: 'images/products/emerald-studs/face.jpg',
-        alt: 'Three-quarter view of emerald-cut studs showing step facets and yellow gold corner prongs',
+        alt: 'Macro close-up of emerald-cut face, step facets, and yellow gold corner prongs',
         label: 'Detail',
       },
       {
         src: 'images/products/emerald-studs/angle.jpg',
-        alt: 'Side view of emerald basket studs showing open yellow gold gallery and posts',
+        alt: 'True side elevation of emerald basket stud showing basket height, gallery, and post',
         label: 'Profile',
       },
       {
         src: 'images/products/emerald-studs/profile.jpg',
-        alt: 'Angled side view of emerald-cut studs with four-prong yellow gold baskets',
+        alt: 'Three-quarter side view of emerald studs showing how stones sit in yellow gold baskets',
         label: 'Side',
       },
     ],
