@@ -90,6 +90,7 @@ export const featuredPieceIds: string[] = [
   'bracelet-multi-shape',
   'earrings-pear-basket',
   'earrings-emerald-basket',
+  'earrings-oval-basket',
   'pendant',
   'bracelet-heart',
 ]
@@ -421,6 +422,36 @@ export const catalogPieces: CatalogPiece[] = [
       {
         src: 'images/products/emerald-studs/profile.jpg',
         alt: 'Three-quarter side view of emerald studs showing how stones sit in yellow gold baskets',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-oval-basket',
+    title: 'Oval basket studs',
+    line: 'earrings',
+    image: 'images/products/oval-studs/cover.jpg',
+    alt: '14K white gold oval diamond studs in four-prong basket settings on cream silk',
+    blurb: 'Oval studs in 14K white gold four-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/oval-studs/cover.jpg',
+        alt: 'Front view of matched oval diamond studs in 14K white gold four-prong baskets on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/oval-studs/face.jpg',
+        alt: 'Macro close-up of oval diamond face, facets, and white gold corner prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/oval-studs/angle.jpg',
+        alt: 'True side elevation of oval basket stud showing basket height, gallery, and post',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/oval-studs/profile.jpg',
+        alt: 'Three-quarter side view of oval studs showing how stones sit in white gold baskets',
         label: 'Side',
       },
     ],
