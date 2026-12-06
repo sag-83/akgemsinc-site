@@ -30,7 +30,11 @@ export type Zoom = {
 export function computeView(w: number, h: number, zoom?: Zoom): View {
   const k0 = Math.max(w / FW, h / FH)
   const z = zoom?.t ?? 0
-  if (z <= 0) return { k: k0, tx: (w - FW * k0) / 2, ty: (h - FH * k0) / 2 }
+  if (z <= 0) {
+    // when the stage crops the frame vertically (mobile), keep the necklace in view
+    const ty = Math.min(0, Math.max(h - FH * k0, h / 2 - dbtyConfig.scroll.focusY * k0))
+    return { k: k0, tx: (w - FW * k0) / 2, ty }
+  }
   const { scale, focus } = dbtyConfig.tapZoom
   const k = k0 * (1 + (scale - 1) * z)
   const fx = FW / 2 + (focus.x - FW / 2) * z
@@ -273,6 +277,94 @@ function drawPerspImage(
   ctx.restore()
 }
 
+/** Silhouette of an image filled with a colour or pattern (alpha preserved). */
+function silhouette(img: HTMLImageElement, fill: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth
+  c.height = img.naturalHeight
+  const g = c.getContext('2d')
+  if (g) {
+    g.drawImage(img, 0, 0)
+    g.globalCompositeOperation = 'source-in'
+    fill(g, c.width, c.height)
+  }
+  return c
+}
+
+const cupCache = new WeakMap<HTMLImageElement, { front: HTMLCanvasElement; back: HTMLCanvasElement; gallery: HTMLCanvasElement }>()
+
+/**
+ * The bezel is a cup, not a sticker: the chest is turned, so its side wall shows.
+ * Painter's-algorithm extrusion of the setting's silhouette along the view direction —
+ * back rim, the open gallery (dark, with gold posts), then the polished front rim —
+ * and finally the face on top. All opaque gold; no transparency on the jewelry.
+ */
+function drawCup(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  depthPx: number,
+  gallery: [number, number] | null,
+  persp: boolean,
+) {
+  const { dir, colors } = dbtyConfig.necklace.depth
+  let set = cupCache.get(img)
+  if (!set) {
+    const front = silhouette(img, (g, cw, ch) => {
+      const grad = g.createLinearGradient(0, 0, cw, ch)
+      grad.addColorStop(0, colors.rimLight)
+      grad.addColorStop(1, colors.rimMid)
+      g.fillStyle = grad
+      g.fillRect(0, 0, cw, ch)
+    })
+    const back = silhouette(img, (g, cw, ch) => {
+      g.fillStyle = colors.rimDark
+      g.fillRect(0, 0, cw, ch)
+    })
+    const gal = silhouette(img, (g, cw, ch) => {
+      g.fillStyle = colors.gallery
+      g.fillRect(0, 0, cw, ch)
+      // gold posts running along the depth direction
+      const tile = document.createElement('canvas')
+      // wide windows between slim posts, like the open gallery on the real 3.10 ct
+      const period = Math.max(40, Math.round(cw / 6.5))
+      tile.width = period
+      tile.height = period
+      const t = tile.getContext('2d')
+      if (t) {
+        t.fillStyle = colors.post
+        t.fillRect(0, 0, Math.round(period * 0.16), period)
+      }
+      const pat = g.createPattern(tile, 'repeat')
+      if (pat) {
+        const ang = Math.atan2(dir.y, dir.x) - Math.PI / 2
+        pat.setTransform(new DOMMatrix().rotate((ang * 180) / Math.PI))
+        g.fillStyle = pat
+        g.fillRect(0, 0, cw, ch)
+      }
+    })
+    set = { front, back, gallery: gal }
+    cupCache.set(img, set)
+  }
+  const len = Math.hypot(dir.x, dir.y) || 1
+  const ux = dir.x / len
+  const uy = dir.y / len
+  const steps = Math.max(4, Math.ceil(depthPx * 3))
+  for (let i = steps; i >= 1; i -= 1) {
+    const f = i / steps
+    const layer = gallery && f > gallery[0] && f < gallery[1] ? set.gallery : f >= (gallery?.[1] ?? 0.6) ? set.back : set.front
+    const ox = ux * depthPx * f
+    const oy = uy * depthPx * f
+    if (persp) drawPerspImage(ctx, layer, x + ox, y + oy, w, h)
+    else ctx.drawImage(layer, x + ox, y + oy, w, h)
+  }
+  if (persp) drawPerspImage(ctx, img, x, y, w, h)
+  else ctx.drawImage(img, x, y, w, h)
+}
+
 let grainTile: HTMLCanvasElement | null = null
 function grain(): HTMLCanvasElement {
   if (grainTile) return grainTile
@@ -330,22 +422,34 @@ export function buildJewelryLayer(
   drawChain(j, lay.left, pal)
   drawChain(j, lay.right, pal)
 
-  // stations (round bezels) sit on the chain — opaque, chain enters at the sides
+  const depth = n.depth
+  const viewDepth = (mm: number) => mm * depth.visible * n.pxPerMm
+
+  // stations (small bezel cups) sit on the chain — chain enters at the sides
   if (assets.station) {
     const sprite = stationSprite()
     const ss = n.pxPerMm / sprite.pxPerMm
     for (const p of lay.stations) {
       const w = sprite.w * ss * n.perspective.scaleX
       const h = sprite.h * ss
-      j.drawImage(assets.station, p.x - (sprite.cx * ss) * n.perspective.scaleX, p.y - sprite.cy * ss, w, h)
+      drawCup(j, assets.station, p.x - sprite.cx * ss * n.perspective.scaleX, p.y - sprite.cy * ss, w, h, viewDepth(depth.stationMm), null, false)
     }
   }
 
-  // jump rings, then the center bezel over them
+  // jump rings, then the center bezel cup over them (own layer → its own, deeper shadow)
   drawJumpRing(j, lay.ringL, lay.left.at(lay.left.total - 1).p, pal)
   drawJumpRing(j, lay.ringR, lay.right.at(lay.right.total - 1).p, pal)
-  if (assets.center) {
-    drawPerspImage(j, assets.center, lay.pendant.x, lay.pendant.y, lay.pendant.w, lay.pendant.h)
+  const pend = document.createElement('canvas')
+  pend.width = W
+  pend.height = H
+  const pg = pend.getContext('2d')
+  if (pg && assets.center) {
+    pg.setTransform(scale, 0, 0, scale, 0, 0)
+    pg.imageSmoothingQuality = 'high'
+    drawCup(pg, assets.center, lay.pendant.x, lay.pendant.y, lay.pendant.w, lay.pendant.h, viewDepth(depth.centerMm) * centerMmScale(sel.carat), depth.gallery, true)
+    j.setTransform(1, 0, 0, 1, 0, 0)
+    j.drawImage(pend, 0, 0)
+    j.setTransform(scale, 0, 0, scale, 0, 0)
   }
 
   // match the photo: warm tint + grain on jewelry pixels only (layer stays opaque)
@@ -371,6 +475,16 @@ export function buildJewelryLayer(
   const o = out.getContext('2d')
   if (!o) return jew
   const px = n.pxPerMm * scale
+  if (pg) {
+    // the cup stands off the linen: a longer, softer shadow down-right of the center stone
+    const FAR = W + H + 1000
+    const ps = r.pendantShadow
+    o.shadowColor = ps.color
+    o.shadowBlur = ps.blurMm * px
+    o.shadowOffsetX = FAR + ps.offsetMm.x * px * centerMmScale(sel.carat)
+    o.shadowOffsetY = ps.offsetMm.y * px * centerMmScale(sel.carat)
+    o.drawImage(pend, -FAR, 0)
+  }
   o.shadowColor = r.shadow.color
   o.shadowBlur = r.shadow.blurMm * px
   o.shadowOffsetX = r.shadow.offsetMm.x * px
@@ -379,6 +493,45 @@ export function buildJewelryLayer(
   if (soften > 0 && 'filter' in o) o.filter = `blur(${soften.toFixed(2)}px)`
   o.drawImage(jew, 0, 0)
   return out
+}
+
+/* ------------------------------------------------------------------ glint */
+
+/**
+ * The lock-in beat: a single soft star-glint that blooms on the center stone's upper-left
+ * facets and fades (t: 0→1). Additive light over the stone only — the stone stays opaque.
+ */
+export function drawGlint(ctx: CanvasRenderingContext2D, sel: Selection, t: number) {
+  const lay = layoutNecklace(sel)
+  const cx = lay.pendant.x + lay.pendant.w * 0.42
+  const cy = lay.pendant.y + lay.pendant.h * 0.4
+  const size = Math.max(lay.pendant.w, lay.pendant.h)
+  const bell = Math.sin(Math.PI * t) ** 1.5
+  if (bell <= 0.001) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const bloom = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.5)
+  bloom.addColorStop(0, `rgba(255, 252, 240, ${0.55 * bell})`)
+  bloom.addColorStop(0.35, `rgba(255, 246, 225, ${0.18 * bell})`)
+  bloom.addColorStop(1, 'rgba(255, 246, 225, 0)')
+  ctx.fillStyle = bloom
+  ctx.fillRect(cx - size, cy - size, size * 2, size * 2)
+  // four-point star, rotating a few degrees as it blooms
+  ctx.translate(cx, cy)
+  ctx.rotate((-12 + 18 * t) * (Math.PI / 180))
+  const len = size * (0.45 + 0.5 * bell)
+  for (const [ang, k] of [[0, 1], [Math.PI / 2, 0.8], [Math.PI / 4, 0.35], [-Math.PI / 4, 0.35]] as const) {
+    ctx.save()
+    ctx.rotate(ang)
+    const g = ctx.createLinearGradient(-len * k, 0, len * k, 0)
+    g.addColorStop(0, 'rgba(255,255,255,0)')
+    g.addColorStop(0.5, `rgba(255,255,250,${0.85 * bell})`)
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(-len * k, -size * 0.012, len * k * 2, size * 0.024)
+    ctx.restore()
+  }
+  ctx.restore()
 }
 
 /* ------------------------------------------------------------------ debug */

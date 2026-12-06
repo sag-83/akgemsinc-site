@@ -49,7 +49,13 @@ export const dbtyConfig = {
     /** [turnEnd, settleEnd]: necklace + configurator fade in; the rest is a short hold. */
     settleEnd: 0.9,
     /** GSAP scrub smoothing (s) — how softly the turn catches up to the scroll position. */
-    scrub: 0.9,
+    scrub: 1.1,
+    /** Lock-in snap target: pausing mid-turn glides on to this progress (finished pose). */
+    lockAt: 0.96,
+    /** The necklace settles onto the chest from this many frame px above. */
+    settleDropPx: 12,
+    /** Where to keep in view when a narrow/tall stage crops the frame vertically (frame px). */
+    focusY: 470,
   },
 
   /** Mobile tap-to-zoom on the bust (after the turn): magnification and the frame-px point to centre. */
@@ -83,6 +89,26 @@ export const dbtyConfig = {
      * so the stones lie on the chest instead of facing the camera.
      */
     perspective: { scaleX: 0.95, skewYDeg: -3 },
+    /**
+     * Bezel cups have real depth (see the 3.10 ct photo): the turned chest shows their
+     * side wall. centerMm/stationMm = cup depth at 3 ct / for a station; visible = how much
+     * of that depth projects toward the camera; dir = which way the wall shows (frame px).
+     * gallery = the open band of the center cup (fraction of depth) with gold posts.
+     */
+    depth: {
+      centerMm: 5.0,
+      stationMm: 2.0,
+      visible: 0.42,
+      dir: { x: 0.82, y: 0.58 },
+      gallery: [0.28, 0.8] as [number, number],
+      colors: {
+        rimLight: '#f0cd78',
+        rimMid: '#b98a34',
+        rimDark: '#7a561c',
+        gallery: '#2b1f14',
+        post: '#c4963e',
+      },
+    },
   },
 
   /** Rendering realism for composited jewelry. */
@@ -91,6 +117,8 @@ export const dbtyConfig = {
     layerScale: { desktop: 2, mobile: 1.25 },
     /** Contact shadow on the linen — light comes from the upper-left in the bust photo. */
     shadow: { color: 'rgba(72, 50, 28, 0.5)', blurMm: 0.9, offsetMm: { x: 0.5, y: 0.75 } },
+    /** The center cup stands off the chest, so it casts a longer, softer shadow. */
+    pendantShadow: { color: 'rgba(66, 44, 24, 0.42)', blurMm: 1.6, offsetMm: { x: 1.6, y: 2.0 } },
     /** Warm the CG metal/stone toward the photo's white balance (source-atop tint). */
     warmTint: 'rgba(214, 178, 128, 0.07)',
     /** Film grain on jewelry pixels only (0–1). */

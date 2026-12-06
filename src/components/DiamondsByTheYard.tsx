@@ -20,6 +20,7 @@ import {
   buildJewelryLayer,
   computeView,
   drawDebug,
+  drawGlint,
   type Selection,
   type View,
 } from '../lib/dbtyRender'
@@ -75,7 +76,14 @@ function centerSrc(sel: Selection) {
   return centerSprite(sel.shape, sel.orientation).src
 }
 
-type Phase = { turn: number; jewel: number; panel: number }
+type Phase = { turn: number; jewel: number; panel: number; drop: number }
+
+/** ease-out with a whisper of overshoot — the necklace settles onto the chest */
+const easeSettle = (t: number) => {
+  const c1 = 1.25
+  const c3 = c1 + 1
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2)
+}
 
 /** Scroll progress (0–1) → turn, necklace and panel state. The framing never changes. */
 function phaseAt(p: number): Phase {
@@ -84,8 +92,9 @@ function phaseAt(p: number): Phase {
   const settle = clamp01((p - turnEnd) / (settleEnd - turnEnd))
   return {
     turn,
-    jewel: easeInOutCubic(clamp01(settle / 0.7)),
-    panel: easeInOutCubic(clamp01((settle - 0.25) / 0.75)),
+    jewel: easeInOutCubic(clamp01(settle / 0.6)),
+    drop: easeSettle(clamp01(settle / 0.8)),
+    panel: clamp01((settle - 0.2) / 0.8),
   }
 }
 
@@ -101,7 +110,6 @@ export function DiamondsByTheYard() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const controlsRef = useRef<HTMLDivElement>(null)
   const coordRef = useRef<HTMLSpanElement>(null)
-  const sheetRef = useRef<HTMLDivElement>(null)
 
   const [env] = useState(() => {
     const w = typeof window !== 'undefined' ? window : null
@@ -137,7 +145,9 @@ export function DiamondsByTheYard() {
     painted: '',
     /** mobile tap-zoom progress (0–1) and the stage height left visible above the sheet */
     zoom: { t: 0 },
-    sheetH: 0,
+    /** one glint across the center stone when the scroll animation locks in */
+    glint: { t: 0, armed: true },
+    bg: '#f6f1e8',
     view: null as View | null,
     jewelCur: null as HTMLCanvasElement | null,
     jewelPrev: null as HTMLCanvasElement | null,
@@ -160,16 +170,16 @@ export function DiamondsByTheYard() {
     const h = canvas.clientHeight
     if (w < 2 || h < 2) return
     const ph = st.phase
-    const key = `${ph.turn.toFixed(4)}|${ph.jewel.toFixed(3)}|${st.fade.toFixed(3)}|${st.zoom.t.toFixed(4)}|${st.sheetH}|${canvas.width}x${canvas.height}|${st.debug}`
+    const key = `${ph.turn.toFixed(4)}|${ph.jewel.toFixed(3)}|${ph.drop.toFixed(4)}|${st.glint.t.toFixed(3)}|${st.fade.toFixed(3)}|${st.zoom.t.toFixed(4)}|${canvas.width}x${canvas.height}|${st.debug}`
     if (!force && key === st.painted) return
     st.painted = key
     const dpr = canvas.width / w
-    const view = computeView(w, h, { t: st.zoom.t, visibleH: Math.max(h * 0.4, h - st.sheetH) })
+    const view = computeView(w, h, { t: st.zoom.t, visibleH: h })
     st.view = view
 
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
-    ctx.fillStyle = '#efe9e1'
+    ctx.fillStyle = st.bg // the frames are flat-fielded to the site background
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.tx, dpr * view.ty)
     ctx.imageSmoothingEnabled = true
@@ -193,13 +203,16 @@ export function DiamondsByTheYard() {
 
     // necklace — only on the final frame; fades in, then sits fully opaque
     if (ph.jewel > 0.001 && st.jewelCur) {
+      // settles onto the chest from a few px above (frame px)
+      const dy = (1 - ph.drop) * -dbtyConfig.scroll.settleDropPx
       ctx.globalAlpha = ph.jewel
-      ctx.drawImage(st.jewelCur, 0, 0, FW, FH)
+      ctx.drawImage(st.jewelCur, 0, dy, FW, FH)
       if (st.jewelPrev && st.fade < 1) {
         ctx.globalAlpha = ph.jewel * (1 - st.fade)
-        ctx.drawImage(st.jewelPrev, 0, 0, FW, FH)
+        ctx.drawImage(st.jewelPrev, 0, dy, FW, FH)
       }
       ctx.globalAlpha = 1
+      if (st.glint.t > 0 && st.glint.t < 1) drawGlint(ctx, st.sel, st.glint.t)
     }
     if (st.debug && ph.jewel > 0.5) drawDebug(ctx, st.sel)
   }, [])
@@ -216,18 +229,9 @@ export function DiamondsByTheYard() {
       canvas.height = Math.max(1, Math.round(rect.height * dpr))
       paint(true)
     }
-    const measureSheet = () => {
-      const sheet = sheetRef.current
-      // the sheet only overlays the stage on mobile; on desktop it is a side column
-      r.current.sheetH = sheet && window.matchMedia('(max-width: 767px)').matches ? sheet.offsetHeight : 0
-    }
-    const ro = new ResizeObserver(() => {
-      measureSheet()
-      resize()
-    })
+    r.current.bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f1e8'
+    const ro = new ResizeObserver(resize)
     ro.observe(stage)
-    if (sheetRef.current) ro.observe(sheetRef.current)
-    measureSheet()
     resize()
     return () => ro.disconnect()
   }, [paint])
@@ -349,10 +353,16 @@ export function DiamondsByTheYard() {
     if (!track) return
     const st = r.current
 
+    // controls cascade in group by group as the necklace settles
     const applyPanel = (v: number) => {
       if (!controls) return
-      controls.style.opacity = String(v)
-      controls.style.transform = `translate3d(0, ${(1 - v) * 18}px, 0)`
+      controls.style.opacity = v > 0 ? '1' : '0'
+      const kids = Array.from(controls.children) as HTMLElement[]
+      kids.forEach((el, i) => {
+        const t = easeInOutCubic(clamp01(v * 1.5 - i * 0.12))
+        el.style.opacity = String(t)
+        el.style.transform = `translate3d(0, ${(1 - t) * 14}px, 0)`
+      })
     }
 
     if (env.reduced) {
@@ -377,6 +387,12 @@ export function DiamondsByTheYard() {
         // scrolling back up (controls hide) always returns to the whole bust
         if (!nextLive) setZoomed(false)
       }
+      // the lock-in beat: one glint sweeps the center stone when the necklace lands
+      if (st.phase.jewel < 0.3) st.glint.armed = true
+      if (st.glint.armed && st.phase.drop > 0.995 && st.phase.jewel > 0.99) {
+        st.glint.armed = false
+        gsap.fromTo(st.glint, { t: 0.001 }, { t: 1, duration: 1.1, ease: 'power1.inOut', onUpdate: () => paint() })
+      }
       paint()
     }
     const tween = gsap.to(proxy, {
@@ -389,6 +405,15 @@ export function DiamondsByTheYard() {
         end: 'bottom bottom',
         scrub: dbtyConfig.scroll.scrub,
         invalidateOnRefresh: true,
+        // Lock-in: once you pause mid-turn, glide on (in the direction you were going)
+        // to the finished pose — or back to the start — instead of resting half-turned.
+        snap: {
+          snapTo: [0, dbtyConfig.scroll.lockAt],
+          directional: true,
+          delay: 0.2,
+          duration: { min: 0.35, max: 0.9 },
+          ease: 'power3.inOut',
+        },
       },
     })
     update()
@@ -464,18 +489,17 @@ export function DiamondsByTheYard() {
 
       <div ref={trackRef} style={{ height: env.reduced ? undefined : `calc(100svh + ${scrollVh}vh)` }}>
         <div className="sticky top-0 h-[100svh] overflow-hidden">
-          <div className="grid h-full md:mx-auto md:w-[min(100%_-_(var(--page)*2),var(--max))] md:grid-cols-12 md:items-center md:gap-10 md:py-8">
+          <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] md:mx-auto md:w-[min(100%_-_(var(--page)*2),var(--max))] md:grid-cols-12 md:grid-rows-1 md:items-center md:gap-10 md:py-8">
             {/* mobile: controls are a bottom sheet over the stage; desktop: left column */}
             <div
-              ref={sheetRef}
-              className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-6 md:static md:order-1 md:col-span-5 md:max-h-full md:min-h-0">
+              className="order-2 flex flex-col gap-6 md:order-1 md:col-span-5 md:max-h-full md:min-h-0">
               <div className="hidden md:block">{header}</div>
 
               <div
                 ref={controlsRef}
                 inert={!controlsLive}
                 aria-hidden={!controlsLive}
-                className="flex flex-col gap-3 bg-[var(--bg)] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(60,45,30,0.08)] will-change-transform md:gap-4 md:bg-transparent md:p-0 md:shadow-none"
+                className="flex flex-col gap-2.5 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-4 md:p-0"
                 style={{ opacity: env.reduced ? 1 : 0 }}
               >
                 <OptionGroup label="Shape">
@@ -528,10 +552,10 @@ export function DiamondsByTheYard() {
               </div>
             </div>
 
-            <div className="flex h-full min-h-0 items-center justify-center md:order-2 md:col-span-7">
+            <div className="order-1 flex h-full min-h-0 items-center justify-center md:order-2 md:col-span-7">
               <div
                 ref={stageRef}
-                className="relative h-full w-full overflow-hidden bg-[var(--bg-deep)] md:aspect-[3/4] md:max-h-full md:w-auto md:max-w-full"
+                className="relative h-full w-full overflow-hidden md:aspect-[3/4] md:max-h-full md:w-auto md:max-w-full"
               >
                 <canvas
                   ref={canvasRef}
@@ -590,7 +614,7 @@ function OptionGroup({
       <p className="type-small m-0 mb-1 font-medium md:mb-1.5 tracking-[0.08em] uppercase text-[var(--muted)]">
         {label}
       </p>
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+      <div className="flex flex-wrap gap-1.5">
         {children}
       </div>
     </div>
@@ -616,7 +640,7 @@ function Chip({
       onClick={onClick}
       // `!` because index.css has an unlayered `button { border: 0; padding: 0; background: none }`
       // reset that otherwise beats Tailwind utilities.
-      className={`type-small min-h-10 shrink-0 border! border-solid! px-3.5! py-2! whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`type-small min-h-9 shrink-0 border! border-solid! px-3! py-1.5! whitespace-nowrap md:min-h-10 md:px-3.5! md:py-2! transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
         active
           ? 'border-[var(--accent)]! bg-[var(--accent)]! text-[var(--accent-ink)]!'
           : 'border-[var(--line)]! bg-transparent! text-[var(--ink)] hover:border-[var(--muted)]!'

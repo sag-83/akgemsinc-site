@@ -21,7 +21,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     if (reduced) return
 
     const lenis = new Lenis({
-      lerp: 0.14,
+      lerp: 0.1, // softer catch-up: smoother, more premium-feeling scroll
       wheelMultiplier: 1.05,
       touchMultiplier: 1.15,
       smoothWheel: true,
