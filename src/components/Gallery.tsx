@@ -58,6 +58,14 @@ export function Gallery({ active }: GalleryProps) {
               Try stud placement ↓
             </a>
           ) : null}
+          {active === 'necklaces' ? (
+            <a
+              href="#diamonds-by-the-yard"
+              className="type-small mt-4 inline-flex font-medium tracking-[0.06em] uppercase text-[var(--accent)] transition-opacity hover:opacity-80"
+            >
+              Diamonds by the Yard ↓
+            </a>
+          ) : null}
         </div>
         {pieces.length > 1 ? (
           <div className="flex gap-2">

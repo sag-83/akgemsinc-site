@@ -15,7 +15,6 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     if (reduced) return
 
     const lenis = new Lenis({
-      // Snappier wheel tracking — duration-based easing felt sluggish.
       lerp: 0.14,
       wheelMultiplier: 1.05,
       touchMultiplier: 1.15,
@@ -23,6 +22,26 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     })
 
     lenis.on('scroll', ScrollTrigger.update)
+
+    ScrollTrigger.scrollerProxy(document.documentElement, {
+      scrollTop(value) {
+        if (arguments.length && typeof value === 'number') {
+          lenis.scrollTo(value, { immediate: true })
+        }
+        return lenis.scroll
+      },
+      getBoundingClientRect() {
+        return {
+          top: 0,
+          left: 0,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }
+      },
+    })
+
+    ScrollTrigger.defaults({ scroller: document.documentElement })
+    ScrollTrigger.refresh()
 
     const tick = (time: number) => {
       lenis.raf(time * 1000)
@@ -33,7 +52,9 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
 
     return () => {
       gsap.ticker.remove(tick)
+      ScrollTrigger.defaults({ scroller: undefined })
       lenis.destroy()
+      ScrollTrigger.refresh()
     }
   }, [])
 

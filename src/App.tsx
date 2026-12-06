@@ -9,6 +9,7 @@ import { Hero } from './components/Hero'
 import { Intro } from './components/Intro'
 import { Lines } from './components/Lines'
 import { SmoothScroll } from './components/SmoothScroll'
+import { DiamondsByTheYard } from './components/DiamondsByTheYard'
 import { StudTryOn } from './components/StudTryOn'
 import type { ProductLineId } from './data/catalog'
 
@@ -23,6 +24,7 @@ export default function App() {
         <Lines active={activeLine} onSelect={setActiveLine} />
         <Gallery active={activeLine} />
         {activeLine === 'earrings' ? <StudTryOn /> : null}
+        {activeLine === 'necklaces' || activeLine === 'all' ? <DiamondsByTheYard /> : null}
         <CustomShop />
         <About />
         <Contact />
