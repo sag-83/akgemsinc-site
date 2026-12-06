@@ -88,6 +88,7 @@ export const featuredPieceIds: string[] = [
   'bracelet-emerald-tennis',
   'bracelet-pear',
   'bracelet-multi-shape',
+  'earrings-pear-basket',
   'pendant',
   'bracelet-heart',
 ]
@@ -359,6 +360,36 @@ export const catalogPieces: CatalogPiece[] = [
       {
         src: 'images/products/titanium-groove/angle.jpg',
         alt: 'Three-quarter view of grooved titanium emerald ring',
+        label: 'Side',
+      },
+    ],
+  },
+  {
+    id: 'earrings-pear-basket',
+    title: 'Pear basket studs',
+    line: 'earrings',
+    image: 'images/products/pear-studs/cover.jpg',
+    alt: '14K yellow gold pear-shape diamond studs in three-prong basket settings on cream silk',
+    blurb: 'Fancy-shape pear studs in 14K yellow gold three-prong basket settings.',
+    shots: [
+      {
+        src: 'images/products/pear-studs/cover.jpg',
+        alt: 'Pair of pear-shape diamond studs in 14K yellow gold basket settings on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/pear-studs/face.jpg',
+        alt: 'Front face of pear diamond studs with three-prong yellow gold baskets',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/pear-studs/angle.jpg',
+        alt: 'Angled view showing yellow gold basket depth and posts on pear studs',
+        label: 'Profile',
+      },
+      {
+        src: 'images/products/pear-studs/profile.jpg',
+        alt: 'Three-quarter view of matched pear basket studs on cream silk',
         label: 'Side',
       },
     ],
