@@ -25,6 +25,10 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
       wheelMultiplier: 1.05,
       touchMultiplier: 1.15,
       smoothWheel: true,
+      // Let horizontal scrollers (catalog, product shots) take sideways trackpad swipes.
+      // Without this Lenis eats any swipe with a sliver of vertical delta, so moving
+      // back through a carousel fights the page scroll.
+      allowNestedScroll: true,
     })
 
     activeLenis = lenis

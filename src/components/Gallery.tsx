@@ -98,6 +98,8 @@ export function Gallery({ active }: GalleryProps) {
       if (Math.abs(delta) <= 6) return
       drag.moved = true
       scroller.setPointerCapture(event.pointerId)
+      // snapping fights a live drag in both directions; restore it on release
+      scroller.style.scrollSnapType = 'none'
     }
     scroller.scrollLeft = drag.startScroll - delta
   }
@@ -107,6 +109,29 @@ export function Gallery({ active }: GalleryProps) {
     const scroller = scrollerRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     dragRef.current = null
+    if (drag.moved && scroller) {
+      // settle on the nearest piece in whichever direction the drag went, then re-enable snap
+      const slides = Array.from(scroller.querySelectorAll<HTMLElement>('[data-slide]'))
+      const mid = scroller.scrollLeft + scroller.clientWidth / 2
+      let target = slides[0]
+      let best = Number.POSITIVE_INFINITY
+      for (const slide of slides) {
+        const d = Math.abs(slide.offsetLeft + slide.offsetWidth / 2 - mid)
+        if (d < best) {
+          best = d
+          target = slide
+        }
+      }
+      if (target) {
+        scroller.scrollTo({
+          left: target.offsetLeft + target.offsetWidth / 2 - scroller.clientWidth / 2,
+          behavior: 'smooth',
+        })
+      }
+      window.setTimeout(() => {
+        scroller.style.scrollSnapType = ''
+      }, 450)
+    }
     if (drag.moved) {
       suppressClick.current = true
       window.setTimeout(() => {
@@ -153,7 +178,8 @@ export function Gallery({ active }: GalleryProps) {
         <>
           <div
             ref={scrollerRef}
-            className="flex cursor-grab snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-[var(--page)] pb-4 active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            data-lenis-prevent-horizontal
+            className="flex cursor-grab snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-[var(--page)] pb-4 active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
