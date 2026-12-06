@@ -5,6 +5,12 @@ import Lenis from 'lenis'
 
 gsap.registerPlugin(ScrollTrigger)
 
+/**
+ * ScrollTrigger caches the scroller proxy's functions, so they must read the *current* Lenis
+ * instance (StrictMode / HMR remounts create a new one and destroy the old).
+ */
+let activeLenis: Lenis | null = null
+
 type SmoothScrollProps = {
   children: ReactNode
 }
@@ -21,14 +27,16 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
       smoothWheel: true,
     })
 
+    activeLenis = lenis
     lenis.on('scroll', ScrollTrigger.update)
 
     ScrollTrigger.scrollerProxy(document.documentElement, {
       scrollTop(value) {
         if (arguments.length && typeof value === 'number') {
-          lenis.scrollTo(value, { immediate: true })
+          if (activeLenis) activeLenis.scrollTo(value, { immediate: true })
+          else window.scrollTo(0, value)
         }
-        return lenis.scroll
+        return activeLenis ? activeLenis.scroll : window.scrollY
       },
       getBoundingClientRect() {
         return {
@@ -53,6 +61,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
     return () => {
       gsap.ticker.remove(tick)
       ScrollTrigger.defaults({ scroller: undefined })
+      if (activeLenis === lenis) activeLenis = null
       lenis.destroy()
       ScrollTrigger.refresh()
     }

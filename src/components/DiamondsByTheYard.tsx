@@ -1,688 +1,582 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { asset } from '../lib/asset'
+import { contact } from '../data/contact'
 import {
-  bustFrameSrc,
+  centerSprite,
   dbtyConfig,
   dbtyShapes,
   formatCarat,
   formatSelection,
+  frameSrc,
   fullPhotoKey,
-  pendantDisplayWidthPx,
+  metalById,
+  orientationLabels,
+  stationSprite,
   type DbtyMetalId,
-  type DbtyShape,
+  type DbtyOrientation,
   type DbtyShapeId,
 } from '../data/diamondsByTheYard'
+import {
+  buildJewelryLayer,
+  computeView,
+  drawDebug,
+  type Selection,
+  type View,
+} from '../lib/dbtyRender'
 
 gsap.registerPlugin(ScrollTrigger)
 
-function withAlpha(rgba: string, alpha: number): string {
-  if (rgba.startsWith('rgba')) return rgba.replace(/,\s*[\d.]+\)$/, `, ${alpha})`)
-  return rgba
+const FW = dbtyConfig.frames.width
+const FH = dbtyConfig.frames.height
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+/** Gentle start, long soft settle on the final frame. */
+const easeTurn = (t: number) => {
+  const s = t * t * (3 - 2 * t)
+  return 1 - Math.pow(1 - s, 1.7)
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.decoding = 'async'
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error(`Failed ${src}`))
-    img.src = src
-  })
+const imageCache = new Map<string, Promise<HTMLImageElement>>()
+function loadImage(path: string): Promise<HTMLImageElement> {
+  const src = asset(path)
+  let p = imageCache.get(src)
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      const img = new Image()
+      img.decoding = 'async'
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error(`Failed to load ${src}`))
+      img.src = src
+    })
+    imageCache.set(src, p)
+  }
+  return p
 }
 
-function preferSrc(primary: string): string {
-  return asset(primary)
+function centerSrc(sel: Selection) {
+  const sprite = centerSprite(sel.shape, sel.orientation)
+  const suffix = metalById(sel.metal).spriteSuffix
+  return suffix ? sprite.src.replace('.png', `${suffix}.png`) : sprite.src
 }
 
-function drawCover(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  w: number,
-  h: number,
-) {
-  const iar = img.naturalWidth / img.naturalHeight
-  const bar = w / h
-  let dw = w
-  let dh = h
-  let dx = 0
-  let dy = 0
-  if (iar > bar) {
-    dh = h
-    dw = h * iar
-    dx = (w - dw) / 2
-  } else {
-    dw = w
-    dh = w / iar
-    dy = (h - dh) / 2
-  }
-  ctx.drawImage(img, dx, dy, dw, dh)
-  return { dx, dy, dw, dh }
+function stationSrc(metal: DbtyMetalId) {
+  const suffix = metalById(metal).spriteSuffix
+  const src = stationSprite().src
+  return suffix ? src.replace('.png', `${suffix}.png`) : src
 }
 
-function applyColorMatch(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-) {
-  const cfg = dbtyConfig.colorMatch
-  const image = ctx.getImageData(0, 0, width, height)
-  const data = image.data
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 8) continue
-    let r = data[i] / 255
-    let g = data[i + 1] / 255
-    let b = data[i + 2] / 255
-    r = (r - 0.5) * cfg.contrast + 0.5
-    g = (g - 0.5) * cfg.contrast + 0.5
-    b = (b - 0.5) * cfg.contrast + 0.5
-    r *= cfg.brightness
-    g *= cfg.brightness
-    b *= cfg.brightness
-    const gray = 0.299 * r + 0.587 * g + 0.114 * b
-    r = gray + (r - gray) * cfg.saturate
-    g = gray + (g - gray) * cfg.saturate
-    b = gray + (b - gray) * cfg.saturate
-    r += cfg.warmth * 0.5
-    g += cfg.warmth * 0.2
-    b -= cfg.warmth * 0.1
-    data[i] = Math.max(0, Math.min(255, r * 255))
-    data[i + 1] = Math.max(0, Math.min(255, g * 255))
-    data[i + 2] = Math.max(0, Math.min(255, b * 255))
+type Phase = { scale: number; centerY: number; turn: number; jewel: number; panel: number }
+
+/** Scroll progress (0–1) → camera, turn, necklace and panel state. */
+function phaseAt(p: number, mobile = false): Phase {
+  const { revealEnd, turnEnd, settleEnd } = dbtyConfig.scroll
+  const cam = dbtyConfig.camera
+  const target = mobile ? cam.focusMobile : cam.focus
+  const reveal = easeInOutCubic(clamp01(p / revealEnd))
+  const turn = easeTurn(clamp01((p - revealEnd) / (turnEnd - revealEnd)))
+  const settle = clamp01((p - turnEnd) / (settleEnd - turnEnd))
+  const focus = easeInOutCubic(settle)
+  return {
+    scale: lerp(lerp(cam.start.scale, cam.end.scale, reveal), target.scale, focus),
+    centerY: lerp(lerp(cam.start.centerY, cam.end.centerY, reveal), target.centerY, focus),
+    turn,
+    jewel: easeInOutCubic(clamp01(settle / 0.7)),
+    panel: easeInOutCubic(clamp01((settle - 0.25) / 0.75)),
   }
-  ctx.putImageData(image, 0, 0)
 }
 
-function addGrain(ctx: CanvasRenderingContext2D, width: number, height: number, opacity: number) {
-  if (opacity <= 0) return
-  const image = ctx.getImageData(0, 0, width, height)
-  const data = image.data
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 12) continue
-    const n = (Math.random() - 0.5) * 255 * opacity
-    data[i] = Math.max(0, Math.min(255, data[i] + n))
-    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n))
-    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n))
-  }
-  ctx.putImageData(image, 0, 0)
-}
-
-function drawLayeredNecklace(
-  ctx: CanvasRenderingContext2D,
-  bust: HTMLImageElement,
-  chain: HTMLImageElement | null,
-  pendant: HTMLImageElement | null,
-  shape: DbtyShape,
-  carat: number,
-  cssW: number,
-  cssH: number,
-  progressLayout: { scale: number; xPercent: number; yPercent: number },
-  jewelryAlpha: number,
-  debug: boolean,
-) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  const w = Math.round(cssW * dpr)
-  const h = Math.round(cssH * dpr)
-  ctx.canvas.width = w
-  ctx.canvas.height = h
-  ctx.canvas.style.width = `${cssW}px`
-  ctx.canvas.style.height = `${cssH}px`
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, w, h)
-
-  ctx.save()
-  const cx = w / 2 + (progressLayout.xPercent / 100) * w
-  const cy = h / 2 + (progressLayout.yPercent / 100) * h
-  ctx.translate(cx, cy)
-  ctx.scale(progressLayout.scale, progressLayout.scale)
-  ctx.translate(-w / 2, -h / 2)
-
-  const cover = drawCover(ctx, bust, w, h)
-
-  const ax = cover.dx + cover.dw * dbtyConfig.pendantAnchor.x
-  const ay = cover.dy + cover.dh * dbtyConfig.pendantAnchor.y
-
-  if (jewelryAlpha <= 0.01) {
-    ctx.restore()
-    return
-  }
-
-  ctx.save()
-  ctx.globalAlpha = Math.min(1, Math.max(0, jewelryAlpha))
-
-  if (chain) {
-    const chainW = cover.dw * (dbtyConfig.chain.widthPercent / 100)
-    const chainH = chainW * (chain.naturalHeight / chain.naturalWidth)
-    const chainCx =
-      ax + (dbtyConfig.chain.offsetXPercent / 100) * cover.dw
-    const chainCy =
-      ay +
-      (dbtyConfig.chain.offsetYPercent / 100) * cover.dh -
-      (dbtyConfig.chain.anchor.y - 0.5) * chainH
-    const left = chainCx - dbtyConfig.chain.anchor.x * chainW
-    const top = chainCy - 0.5 * chainH
-
-    const sh = dbtyConfig.contactShadow
-    ctx.save()
-    ctx.shadowColor = withAlpha(sh.color, sh.opacity * 0.7)
-    ctx.shadowBlur = sh.blurPx * dpr
-    ctx.shadowOffsetX = sh.offsetXPx * dpr
-    ctx.shadowOffsetY = sh.offsetYPx * dpr
-    if (dbtyConfig.softness.blurPx > 0) {
-      ctx.filter = `blur(${dbtyConfig.softness.blurPx * dpr}px)`
-    }
-    ctx.drawImage(chain, left, top, chainW, chainH)
-    ctx.restore()
-  }
-
-  if (pendant) {
-    const pendW = pendantDisplayWidthPx(shape, carat, cover.dw / dpr) * dpr
-    const pendH = pendW * (pendant.naturalHeight / pendant.naturalWidth)
-    const bailX = shape.bail.x * pendW
-    const bailY = shape.bail.y * pendH
-
-    const pad = Math.ceil(12 * dpr)
-    const off = document.createElement('canvas')
-    off.width = Math.ceil(pendW) + pad * 2
-    off.height = Math.ceil(pendH) + pad * 2
-    const octx = off.getContext('2d')
-    if (octx) {
-      const sh = dbtyConfig.contactShadow
-      const sil = document.createElement('canvas')
-      sil.width = off.width
-      sil.height = off.height
-      const sctx = sil.getContext('2d')
-      if (sctx) {
-        sctx.drawImage(pendant, pad, pad, pendW, pendH)
-        sctx.globalCompositeOperation = 'source-in'
-        sctx.fillStyle = withAlpha(sh.color, 1)
-        sctx.fillRect(0, 0, sil.width, sil.height)
-        octx.save()
-        octx.globalAlpha = sh.opacity
-        octx.filter = `blur(${sh.blurPx * dpr}px)`
-        octx.drawImage(sil, sh.offsetXPx * dpr, sh.offsetYPx * dpr)
-        octx.restore()
-      }
-
-      const under = document.createElement('canvas')
-      under.width = off.width
-      under.height = off.height
-      const uctx = under.getContext('2d')
-      if (uctx) {
-        uctx.drawImage(pendant, pad, pad, pendW, pendH)
-        uctx.globalCompositeOperation = 'source-in'
-        uctx.fillStyle = 'rgb(176,178,182)'
-        uctx.fillRect(0, 0, under.width, under.height)
-        octx.drawImage(under, 0, 0)
-      }
-
-      octx.save()
-      if (dbtyConfig.softness.blurPx > 0) {
-        octx.filter = `blur(${dbtyConfig.softness.blurPx * dpr}px)`
-      }
-      octx.drawImage(pendant, pad, pad, pendW, pendH)
-      octx.restore()
-      applyColorMatch(octx, off.width, off.height)
-      addGrain(octx, off.width, off.height, dbtyConfig.softness.grainOpacity)
-
-      ctx.save()
-      ctx.translate(ax, ay)
-      const { rotateDeg, skewXDeg, skewYDeg } = dbtyConfig.perspective
-      ctx.rotate((rotateDeg * Math.PI) / 180)
-      ctx.transform(
-        1,
-        Math.tan((skewYDeg * Math.PI) / 180),
-        Math.tan((skewXDeg * Math.PI) / 180),
-        1,
-        0,
-        0,
-      )
-      ctx.translate(-bailX - pad, -bailY - pad)
-      ctx.drawImage(off, 0, 0)
-      ctx.restore()
-    }
-
-    if (debug || dbtyConfig.debug) {
-      ctx.save()
-      ctx.globalAlpha = 1
-      ctx.strokeStyle = 'rgba(255,40,40,0.95)'
-      ctx.lineWidth = 2 * dpr
-      ctx.beginPath()
-      ctx.arc(ax, ay, 6 * dpr, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.strokeStyle = 'rgba(80,180,255,0.9)'
-      ctx.strokeRect(ax - bailX, ay - bailY, pendW, pendH)
-      ctx.restore()
-    }
-  }
-
-  ctx.restore()
-  ctx.restore()
+/** Dev-only URL flags: ?dbty=final (skip to the configurator) and ?dbty=debug (anchors). */
+function devFlag(name: string) {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).getAll('dbty').includes(name)
 }
 
 export function DiamondsByTheYard() {
-  const sectionRef = useRef<HTMLElement>(null)
-  const pinRef = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const controlsRef = useRef<HTMLDivElement>(null)
+  const coordRef = useRef<HTMLSpanElement>(null)
 
-  const framesRef = useRef<(HTMLImageElement | null)[]>([])
-  const frameProgress = useRef({ t: 0 })
-  const layoutProgress = useRef({
-    scale: dbtyConfig.bust.startScale,
-    xPercent: dbtyConfig.bust.startXPercent,
-    yPercent: dbtyConfig.bust.startYPercent,
+  const [env] = useState(() => {
+    const w = typeof window !== 'undefined' ? window : null
+    const reduced =
+      !!w?.matchMedia('(prefers-reduced-motion: reduce)').matches || devFlag('final') || devFlag('debug')
+    const mobile = !!w?.matchMedia('(max-width: 767px)').matches
+    return { reduced, mobile }
   })
-  const jewelryOpacity = useRef({ v: 0 })
 
   const [shapeId, setShapeId] = useState<DbtyShapeId>('round')
+  const [orientation, setOrientation] = useState<DbtyOrientation>('ns')
   const [carat, setCarat] = useState(3)
   const [metalId, setMetalId] = useState<DbtyMetalId>('yellow-gold')
-  const [debug, setDebug] = useState(false)
+  const [debug, setDebug] = useState(() => devFlag('debug'))
+  const [controlsLive, setControlsLive] = useState(env.reduced)
   const [ready, setReady] = useState(false)
-  const [configOpen, setConfigOpen] = useState(false)
 
-  const chainRef = useRef<HTMLImageElement | null>(null)
-  const pendantCache = useRef<Map<string, HTMLImageElement>>(new Map())
-
-  const shape = useMemo(
-    () => dbtyShapes.find((s) => s.id === shapeId) ?? dbtyShapes[0],
-    [shapeId],
+  const shape = useMemo(() => dbtyShapes.find((s) => s.id === shapeId) ?? dbtyShapes[0], [shapeId])
+  const sel: Selection = useMemo(
+    () => ({
+      shape: shapeId,
+      orientation: shape.orientations.includes(orientation) ? orientation : shape.defaultOrientation,
+      carat,
+      metal: metalId,
+    }),
+    [shapeId, shape, orientation, carat, metalId],
   )
 
+  // render state lives in refs so scroll-driven painting never re-renders React
+  const r = useRef({
+    frames: [] as (HTMLImageElement | null)[],
+    phase: phaseAt(env.reduced ? 1 : 0, env.mobile),
+    view: null as View | null,
+    jewelCur: null as HTMLCanvasElement | null,
+    jewelPrev: null as HTMLCanvasElement | null,
+    fade: 1,
+    sel,
+    debug,
+  })
   useEffect(() => {
-    if (!shape.carats.includes(carat)) setCarat(shape.carats[Math.floor(shape.carats.length / 2)] ?? shape.carats[0])
-  }, [shape, carat])
+    r.current.sel = sel
+    r.current.debug = debug
+  }, [sel, debug])
 
-  // Load first bust frame immediately; rest lazy
-  useEffect(() => {
-    let cancelled = false
-    const count = dbtyConfig.bust.frameCount
-    framesRef.current = Array.from({ length: count }, () => null)
+  /* ---------------------------------------------------------------- paint */
+  const paint = useCallback(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const st = r.current
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (w < 2 || h < 2) return
+    const dpr = canvas.width / w
+    const ph = st.phase
+    const view = computeView(w, h, ph.scale, ph.centerY)
+    st.view = view
 
-    const loadFrame = async (i: number) => {
-      if (framesRef.current[i]) return framesRef.current[i]
-      try {
-        const img = await loadImage(preferSrc(bustFrameSrc(i)))
-        if (!cancelled) framesRef.current[i] = img
-        return img
-      } catch {
-        return null
-      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#efe9e1'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.tx, dpr * view.ty)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+
+    // bust frame — blend neighbours so the 40-frame turn scrubs smoothly
+    const n = dbtyConfig.frames.count
+    const f = ph.turn * (n - 1)
+    const base = Math.floor(f)
+    let i0 = base
+    while (i0 > 0 && !st.frames[i0]) i0 -= 1
+    const a = st.frames[i0]
+    if (a) ctx.drawImage(a, 0, 0, FW, FH)
+    const frac = f - base
+    const b = st.frames[base + 1]
+    if (b && frac > 0.01 && i0 === base) {
+      ctx.globalAlpha = frac
+      ctx.drawImage(b, 0, 0, FW, FH)
+      ctx.globalAlpha = 1
     }
 
+    // necklace — only on the final frame; fades in, then sits fully opaque
+    if (ph.jewel > 0.001 && st.jewelCur) {
+      ctx.globalAlpha = ph.jewel
+      ctx.drawImage(st.jewelCur, 0, 0, FW, FH)
+      if (st.jewelPrev && st.fade < 1) {
+        ctx.globalAlpha = ph.jewel * (1 - st.fade)
+        ctx.drawImage(st.jewelPrev, 0, 0, FW, FH)
+      }
+      ctx.globalAlpha = 1
+    }
+    if (st.debug && ph.jewel > 0.5) drawDebug(ctx, st.sel)
+  }, [])
+
+  /* ------------------------------------------------------- canvas sizing */
+  useEffect(() => {
+    const stage = stageRef.current
+    const canvas = canvasRef.current
+    if (!stage || !canvas) return
+    const resize = () => {
+      const rect = stage.getBoundingClientRect()
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      canvas.width = Math.max(1, Math.round(rect.width * dpr))
+      canvas.height = Math.max(1, Math.round(rect.height * dpr))
+      paint()
+    }
+    const ro = new ResizeObserver(resize)
+    ro.observe(stage)
+    resize()
+    return () => ro.disconnect()
+  }, [paint])
+
+  /* ------------------------------------------------------- frame preload */
+  useEffect(() => {
+    let cancelled = false
+    const n = dbtyConfig.frames.count
+    const st = r.current
+    st.frames = Array.from({ length: n }, () => null)
+    const load = async (i: number) => {
+      try {
+        const img = await loadImage(frameSrc(i, env.mobile))
+        if (cancelled) return
+        st.frames[i] = img
+        paint()
+      } catch {
+        /* missing frame: paint falls back to the previous loaded one */
+      }
+    }
     void (async () => {
-      await loadFrame(0)
+      // first visible frame immediately, the final frame next, then the rest progressively
+      await load(env.reduced ? n - 1 : 0)
       if (cancelled) return
       setReady(true)
-      // progressive load remainder
-      for (let i = 1; i < count; i += 1) {
+      await load(env.reduced ? 0 : n - 1)
+      const rest = Array.from({ length: n }, (_, i) => i).filter((i) => i !== 0 && i !== n - 1)
+      for (let k = 0; k < rest.length; k += 4) {
         if (cancelled) return
-        await loadFrame(i)
+        await Promise.all(rest.slice(k, k + 4).map(load))
       }
-      // preload jewelry after frames start
-      try {
-        chainRef.current = await loadImage(preferSrc(dbtyConfig.chain.src))
-      } catch {
-        /* optional */
+      // then every center variant so option switches are instant
+      if (cancelled) return
+      for (const s of dbtyShapes) {
+        for (const o of s.orientations) {
+          void loadImage(centerSrc({ shape: s.id, orientation: o, carat: 3, metal: 'yellow-gold' })).catch(
+            () => {},
+          )
+        }
       }
-      await Promise.all(
-        dbtyShapes.map(async (s) => {
-          try {
-            const img = await loadImage(preferSrc(s.pendantSrc))
-            pendantCache.current.set(s.id, img)
-          } catch {
-            /* optional */
-          }
-        }),
-      )
     })()
-
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [env, paint])
 
-  const paint = () => {
-    const canvas = canvasRef.current
-    const stage = stageRef.current
-    if (!canvas || !stage) return
-    const ctx = canvas.getContext('2d', { alpha: false })
-    if (!ctx) return
-    const rect = stage.getBoundingClientRect()
-    if (rect.width < 2) return
-
-    const count = dbtyConfig.bust.frameCount
-    const t = frameProgress.current.t
-    const idx = Math.min(count - 1, Math.max(0, Math.round(t * (count - 1))))
-    const bust =
-      framesRef.current[idx] ??
-      framesRef.current.find(Boolean) ??
-      framesRef.current[0]
-    if (!bust) return
-
-    const fullKey = fullPhotoKey(shape.id, carat, metalId)
-    const fullSrc = dbtyConfig.fullPhotos[fullKey]
-    // Full photo path: draw as cover when jewelry visible
-    if (fullSrc && jewelryOpacity.current.v > 0.95) {
-      const cached = pendantCache.current.get(`full-${fullKey}`)
-      if (cached) {
-        drawLayeredNecklace(
-          ctx,
-          cached,
-          null,
-          null,
-          shape,
-          carat,
-          rect.width,
-          rect.height,
-          layoutProgress.current,
-          1,
-          debug,
-        )
+  /* --------------------------------------------- jewelry layer + crossfade */
+  useEffect(() => {
+    let cancelled = false
+    let raf = 0
+    const st = r.current
+    void (async () => {
+      const key = fullPhotoKey(sel.shape, sel.orientation, sel.carat, sel.metal)
+      const photo = dbtyConfig.fullPhotos[key]
+      let layer: HTMLCanvasElement
+      if (photo) {
+        // a real photograph of this exact piece on the bust replaces the composite
+        const img = await loadImage(photo)
+        layer = document.createElement('canvas')
+        layer.width = img.naturalWidth
+        layer.height = img.naturalHeight
+        layer.getContext('2d')?.drawImage(img, 0, 0)
+      } else {
+        const [center, station] = await Promise.all([
+          loadImage(centerSrc(sel)).catch(() => null),
+          loadImage(stationSrc(sel.metal)).catch(() => null),
+        ])
+        const scale = env.mobile ? dbtyConfig.render.layerScale.mobile : dbtyConfig.render.layerScale.desktop
+        layer = buildJewelryLayer(sel, { center, station }, scale)
+      }
+      if (cancelled) return
+      const hadLayer = !!st.jewelCur
+      st.jewelPrev = st.jewelCur
+      st.jewelCur = layer
+      if (!hadLayer || st.phase.jewel < 0.01) {
+        st.fade = 1
+        paint()
         return
       }
+      const t0 = performance.now()
+      const dur = dbtyConfig.render.crossfadeMs
+      const tick = (now: number) => {
+        st.fade = clamp01((now - t0) / dur)
+        paint()
+        if (st.fade < 1) raf = requestAnimationFrame(tick)
+      }
+      st.fade = 0
+      raf = requestAnimationFrame(tick)
+    })()
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
     }
-
-    const pendant = pendantCache.current.get(shape.id) ?? null
-    const chain = chainRef.current
-
-    drawLayeredNecklace(
-      ctx,
-      bust,
-      chain,
-      pendant,
-      shape,
-      carat,
-      rect.width,
-      rect.height,
-      layoutProgress.current,
-      jewelryOpacity.current.v,
-      debug,
-    )
-  }
+  }, [sel, env.mobile, paint])
 
   useEffect(() => {
-    const section = sectionRef.current
-    const pin = pinRef.current
-    const panel = panelRef.current
-    if (!section || !pin) return
+    paint()
+  }, [debug, paint])
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const mobile = window.matchMedia('(max-width: 768px)').matches
-    const scrollVh = mobile ? dbtyConfig.bust.mobileScrollVh : dbtyConfig.bust.scrollVh
+  /* ------------------------------------------------------- scroll timeline */
+  useEffect(() => {
+    const track = trackRef.current
+    const controls = controlsRef.current
+    if (!track) return
+    const st = r.current
 
-    if (reduced) {
-      frameProgress.current.t = 1
-      layoutProgress.current = {
-        scale: dbtyConfig.bust.endScale,
-        xPercent: dbtyConfig.bust.endXPercent,
-        yPercent: dbtyConfig.bust.endYPercent,
-      }
-      jewelryOpacity.current.v = 1
-      setConfigOpen(true)
-      if (panel) gsap.set(panel, { autoAlpha: 1, y: 0 })
+    const applyPanel = (v: number) => {
+      if (!controls) return
+      controls.style.opacity = String(v)
+      controls.style.transform = `translate3d(0, ${(1 - v) * 18}px, 0)`
+    }
+
+    if (env.reduced) {
+      st.phase = phaseAt(1, env.mobile)
+      applyPanel(1)
       paint()
+      if (devFlag('final') || devFlag('debug')) {
+        requestAnimationFrame(() => track.scrollIntoView({ block: 'start' }))
+      }
       return
     }
 
-    const ctx = gsap.context(() => {
-      gsap.set(panel, { autoAlpha: 0, y: 24 })
-
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: section,
-          start: 'top top',
-          end: () => `+=${Math.round(window.innerHeight * (scrollVh / 100))}`,
-          pin: pin,
-          scrub: 0.65,
-          pinSpacing: true,
-          anticipatePin: 1,
-          invalidateOnRefresh: true,
-          onUpdate: (self) => {
-            if (self.progress > 0.88) setConfigOpen(true)
-            else if (self.progress < 0.75) setConfigOpen(false)
-          },
-        },
-      })
-
-      tl.to(
-        frameProgress.current,
-        {
-          t: 1,
-          ease: 'power2.out',
-          duration: 1,
-          onUpdate: paint,
-        },
-        0,
-      )
-      tl.to(
-        layoutProgress.current,
-        {
-          scale: dbtyConfig.bust.endScale,
-          xPercent: dbtyConfig.bust.endXPercent,
-          yPercent: dbtyConfig.bust.endYPercent,
-          ease: 'power2.out',
-          duration: 1,
-          onUpdate: paint,
-        },
-        0,
-      )
-      tl.to(
-        jewelryOpacity.current,
-        {
-          v: 1,
-          ease: 'power1.inOut',
-          duration: 0.22,
-          onUpdate: paint,
-        },
-        0.78,
-      )
-      if (panel) {
-        tl.to(
-          panel,
-          {
-            autoAlpha: 1,
-            y: 0,
-            duration: 0.22,
-            ease: 'power2.out',
-          },
-          0.82,
-        )
+    const proxy = { p: 0 }
+    let live = false
+    const update = () => {
+      st.phase = phaseAt(proxy.p, env.mobile)
+      applyPanel(st.phase.panel)
+      const nextLive = st.phase.panel > 0.6
+      if (nextLive !== live) {
+        live = nextLive
+        setControlsLive(nextLive)
       }
-    }, section)
-
-    const ro = new ResizeObserver(() => {
-      ScrollTrigger.refresh()
       paint()
-    })
-    if (stageRef.current) ro.observe(stageRef.current)
-
-    paint()
-
-    return () => {
-      ctx.revert()
-      ro.disconnect()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready])
-
-  useEffect(() => {
-    paint()
-    // crossfade feel: briefly lower jewelry opacity then restore
-    const o = jewelryOpacity.current
-    if (o.v < 0.5) return
-    const from = o.v
-    gsap.fromTo(
-      o,
-      { v: Math.max(0.35, from * 0.55) },
-      {
-        v: 1,
-        duration: dbtyConfig.crossfadeMs / 1000,
-        ease: 'power1.out',
-        onUpdate: paint,
+    const tween = gsap.to(proxy, {
+      p: 1,
+      ease: 'none',
+      onUpdate: update,
+      scrollTrigger: {
+        trigger: track,
+        start: 'top top',
+        end: 'bottom bottom',
+        scrub: dbtyConfig.scroll.scrub,
+        invalidateOnRefresh: true,
       },
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapeId, carat, metalId, debug])
+    })
+    update()
+    return () => {
+      tween.scrollTrigger?.kill()
+      tween.kill()
+    }
+  }, [env, paint])
 
-  const selection = formatSelection(shape, carat, metalId)
-  const isDev = import.meta.env.DEV
-  const inquireHref = `mailto:info@akgemsinc.com?subject=${encodeURIComponent(
+  /* ------------------------------------------------------------ handlers */
+  const chooseShape = (id: DbtyShapeId) => {
+    const next = dbtyShapes.find((s) => s.id === id)
+    if (!next) return
+    setShapeId(id)
+    setOrientation(next.defaultOrientation)
+    if (!next.carats.includes(carat)) setCarat(next.carats[Math.floor(next.carats.length / 2)])
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!debug || !coordRef.current || !r.current.view) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const v = r.current.view
+    const x = (e.clientX - rect.left - v.tx) / v.k
+    const y = (e.clientY - rect.top - v.ty) / v.k
+    coordRef.current.textContent = `frame px ${x.toFixed(0)}, ${y.toFixed(0)}`
+  }
+
+  const hasOrientation = shape.orientations.length > 1
+  const selection = formatSelection(shape, sel.orientation, carat, metalId)
+  const metal = metalById(metalId)
+  const inquireHref = `mailto:${contact.email}?subject=${encodeURIComponent(
     `Diamonds by the Yard inquiry — ${selection}`,
+  )}&body=${encodeURIComponent(
+    [
+      'Hello AK Gems,',
+      '',
+      "I'd like to inquire about this Diamonds by the Yard necklace:",
+      `• Center stone: ${shape.label}${hasOrientation ? `, ${orientationLabels[sel.orientation]}` : ''}, ${formatCarat(carat)} IGI-certified lab-grown diamond`,
+      `• Metal: ${metal.label} chain and bezels`,
+      '',
+      'Thank you,',
+    ].join('\n'),
   )}`
+  const altText = `Diamonds by the Yard necklace in ${metal.label} on a linen bust: ${shape.label.toLowerCase()} ${formatCarat(carat)} lab-grown diamond center${hasOrientation ? ` set ${orientationLabels[sel.orientation].toLowerCase()}` : ''}, with six bezel-set diamond stations.`
+
+  const scrollVh = env.mobile ? dbtyConfig.scroll.mobileVh : dbtyConfig.scroll.desktopVh
+  const copy = dbtyConfig.copy
+
+  const header = (
+    <div>
+      <p className="type-small m-0 font-medium tracking-[0.08em] uppercase text-[var(--muted)]">{copy.eyebrow}</p>
+      <h2 className="type-head m-0 mt-2">{copy.title}</h2>
+      <p className="type-body m-0 mt-3 max-w-md text-[var(--muted)]">{copy.intro}</p>
+      <dl className="m-0 mt-4 grid max-w-md grid-cols-[auto_1fr] gap-x-5 gap-y-1">
+        {copy.specs.map((s) => (
+          <div key={s.label} className="contents">
+            <dt className="type-small text-[var(--muted)]">{s.label}</dt>
+            <dd className="type-small m-0 text-[var(--ink)]">{s.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
 
   return (
     <section
       id="diamonds-by-the-yard"
-      ref={sectionRef}
       className="relative bg-[var(--bg)]"
       aria-label="Diamonds by the Yard necklace configurator"
     >
-      <div ref={pinRef} className="relative min-h-[100svh]">
-        <div className="shell grid min-h-[100svh] items-center gap-8 py-10 lg:grid-cols-12 lg:gap-10 lg:py-14">
-          <div
-            ref={panelRef}
-            className={`order-2 flex flex-col gap-8 lg:order-1 lg:col-span-5 ${
-              configOpen ? '' : 'pointer-events-none'
-            }`}
-          >
-            <div>
-              <p className="type-small m-0 font-medium tracking-[0.08em] uppercase text-[var(--muted)]">
-                Necklaces
-              </p>
-              <h2 className="type-head m-0 mt-3">Diamonds by the Yard</h2>
-              <p className="type-body mt-4 m-0 max-w-md text-[var(--muted)]">
-                Bezel stations on a fine cable chain — choose the center stone shape and carat.
-              </p>
+      {/* mobile: header scrolls in above the pinned stage */}
+      <div className="shell pt-16 pb-6 md:hidden">{header}</div>
+
+      <div ref={trackRef} style={{ height: env.reduced ? undefined : `calc(100svh + ${scrollVh}vh)` }}>
+        <div className="sticky top-0 h-[100svh] overflow-hidden">
+          <div className="grid h-full md:mx-auto md:w-[min(100%_-_(var(--page)*2),var(--max))] md:grid-cols-12 md:items-center md:gap-10 md:py-8">
+            {/* mobile: controls are a bottom sheet over the stage; desktop: left column */}
+            <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-6 md:static md:order-1 md:col-span-5 md:max-h-full md:min-h-0">
+              <div className="hidden md:block">{header}</div>
+
+              <div
+                ref={controlsRef}
+                inert={!controlsLive}
+                aria-hidden={!controlsLive}
+                className="flex flex-col gap-3 bg-[var(--bg)] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(60,45,30,0.08)] will-change-transform md:gap-4 md:bg-transparent md:p-0 md:shadow-none"
+                style={{ opacity: env.reduced ? 1 : 0 }}
+              >
+                <OptionGroup label="Shape">
+                  {dbtyShapes.map((s) => (
+                    <Chip key={s.id} active={s.id === shapeId} onClick={() => chooseShape(s.id)}>
+                      {s.label}
+                    </Chip>
+                  ))}
+                </OptionGroup>
+
+                <OptionGroup label="Orientation" className={hasOrientation ? '' : 'hidden md:block'}>
+                  {hasOrientation ? (
+                    shape.orientations.map((o) => (
+                      <Chip key={o} active={o === sel.orientation} onClick={() => setOrientation(o)}>
+                        {orientationLabels[o]}
+                      </Chip>
+                    ))
+                  ) : (
+                    <span className="type-small flex min-h-10 items-center text-[var(--muted)]">
+                      Round centers have no orientation
+                    </span>
+                  )}
+                </OptionGroup>
+
+                <OptionGroup label="Center stone">
+                  {shape.carats.map((c) => (
+                    <Chip key={c} active={c === carat} onClick={() => setCarat(c)}>
+                      {formatCarat(c)}
+                    </Chip>
+                  ))}
+                </OptionGroup>
+
+                <OptionGroup label="Metal">
+                  {dbtyConfig.metals.map((m) => (
+                    <Chip
+                      key={m.id}
+                      active={m.id === metalId}
+                      disabled={!m.available}
+                      onClick={() => m.available && setMetalId(m.id)}
+                    >
+                      {m.short}
+                      {!m.available ? ' · soon' : ''}
+                    </Chip>
+                  ))}
+                </OptionGroup>
+
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--line)] pt-3 md:block md:pt-4">
+                  <p className="type-lead m-0 font-medium tracking-[-0.01em]" aria-live="polite">
+                    {selection}
+                  </p>
+                  <p className="type-small m-0 mt-1 hidden text-[var(--muted)] md:block">
+                    IGI-certified lab-grown center · {metal.label} chain
+                  </p>
+                  <a className="btn md:mt-4" href={inquireHref}>
+                    Inquire about this necklace
+                  </a>
+                  {import.meta.env.DEV ? (
+                    <label className="type-small mt-3 hidden items-center md:flex gap-2 text-[var(--muted)]">
+                      <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} />
+                      Debug anchors <span ref={coordRef} className="font-mono" />
+                    </label>
+                  ) : null}
+                </div>
+              </div>
             </div>
 
-            <fieldset className="m-0 border-0 p-0">
-              <legend className="type-small mb-3 font-medium tracking-[0.08em] uppercase text-[var(--muted)]">
-                Shape
-              </legend>
-              <div className="flex flex-wrap gap-2" role="listbox" aria-label="Center stone shape">
-                {dbtyShapes.map((item) => {
-                  const active = item.id === shape.id
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      aria-pressed={active}
-                      onClick={() => setShapeId(item.id)}
-                      className={`type-small min-h-11 border px-4 py-2.5 transition-colors ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--line)] text-[var(--ink)] hover:border-[var(--muted)]'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  )
-                })}
+            <div className="flex h-full min-h-0 items-center justify-center md:order-2 md:col-span-7">
+              <div
+                ref={stageRef}
+                className="relative h-full w-full overflow-hidden bg-[var(--bg-deep)] md:aspect-[3/4] md:max-h-full md:w-auto md:max-w-full"
+              >
+                <canvas
+                  ref={canvasRef}
+                  onPointerMove={onPointerMove}
+                  className="absolute inset-0 block h-full w-full"
+                  role="img"
+                  aria-label={altText}
+                />
+                {!ready ? (
+                  <p className="type-small absolute inset-0 m-0 flex items-center justify-center text-[var(--muted)]">
+                    Loading…
+                  </p>
+                ) : null}
               </div>
-            </fieldset>
-
-            <fieldset className="m-0 border-0 p-0">
-              <legend className="type-small mb-3 font-medium tracking-[0.08em] uppercase text-[var(--muted)]">
-                Center stone
-              </legend>
-              <div className="flex flex-wrap gap-2" role="listbox" aria-label="Center stone carat">
-                {shape.carats.map((value) => {
-                  const active = value === carat
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      aria-pressed={active}
-                      onClick={() => setCarat(value)}
-                      className={`type-small min-h-11 min-w-[3.5rem] border px-3 py-2.5 transition-colors ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--line)] text-[var(--ink)] hover:border-[var(--muted)]'
-                      }`}
-                    >
-                      {formatCarat(value)}
-                    </button>
-                  )
-                })}
-              </div>
-            </fieldset>
-
-            <fieldset className="m-0 border-0 p-0">
-              <legend className="type-small mb-3 font-medium tracking-[0.08em] uppercase text-[var(--muted)]">
-                Metal
-              </legend>
-              <div className="flex flex-wrap gap-2" role="listbox" aria-label="Metal">
-                {dbtyConfig.metals.map((metal) => {
-                  const active = metal.id === metalId
-                  return (
-                    <button
-                      key={metal.id}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      aria-pressed={active}
-                      disabled={!metal.available}
-                      onClick={() => metal.available && setMetalId(metal.id)}
-                      className={`type-small min-h-11 border px-4 py-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--line)] text-[var(--ink)] hover:border-[var(--muted)]'
-                      }`}
-                    >
-                      {metal.label}
-                      {!metal.available ? ' · soon' : ''}
-                    </button>
-                  )
-                })}
-              </div>
-            </fieldset>
-
-            <div className="border-t border-[var(--line)] pt-6">
-              <p className="type-lead m-0 font-medium tracking-[-0.01em]">{selection}</p>
-              <a className="btn mt-5" href={inquireHref}>
-                Inquire about this necklace
-              </a>
-              {isDev ? (
-                <label className="type-small mt-4 flex items-center gap-2 text-[var(--muted)]">
-                  <input
-                    type="checkbox"
-                    checked={debug}
-                    onChange={(e) => setDebug(e.target.checked)}
-                  />
-                  Debug anchors
-                </label>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="order-1 lg:order-2 lg:col-span-7">
-            <div
-              ref={stageRef}
-              className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-deep)]"
-            >
-              <canvas
-                ref={canvasRef}
-                className="absolute inset-0 h-full w-full"
-                role="img"
-                aria-label={`Diamonds by the Yard necklace, ${selection}, on linen bust`}
-              />
-              {!ready ? (
-                <p className="type-small absolute inset-0 flex items-center justify-center text-[var(--muted)]">
-                  Loading bust…
-                </p>
-              ) : null}
             </div>
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+function OptionGroup({
+  label,
+  className = '',
+  children,
+}: {
+  label: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div role="group" aria-label={label} className={className}>
+      <p className="type-small m-0 mb-1 font-medium md:mb-1.5 tracking-[0.08em] uppercase text-[var(--muted)]">
+        {label}
+      </p>
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Chip({
+  active,
+  disabled,
+  onClick,
+  children,
+}: {
+  active: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      // `!` because index.css has an unlayered `button { border: 0; padding: 0; background: none }`
+      // reset that otherwise beats Tailwind utilities.
+      className={`type-small min-h-10 shrink-0 border! border-solid! px-3.5! py-2! whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+        active
+          ? 'border-[var(--accent)]! bg-[var(--accent)]! text-[var(--accent-ink)]!'
+          : 'border-[var(--line)]! bg-transparent! text-[var(--ink)] hover:border-[var(--muted)]!'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
