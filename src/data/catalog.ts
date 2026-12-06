@@ -379,17 +379,17 @@ export const catalogPieces: CatalogPiece[] = [
       },
       {
         src: 'images/products/pear-studs/face.jpg',
-        alt: 'Front face of pear diamond studs with three-prong yellow gold baskets',
+        alt: 'Three-quarter view of pear diamond studs showing natural facet sparkle and yellow gold baskets',
         label: 'Detail',
       },
       {
         src: 'images/products/pear-studs/angle.jpg',
-        alt: 'Angled view showing yellow gold basket depth and posts on pear studs',
+        alt: 'Side profile of pear basket studs with posts facing inward on cream silk',
         label: 'Profile',
       },
       {
         src: 'images/products/pear-studs/profile.jpg',
-        alt: 'Three-quarter view of matched pear basket studs on cream silk',
+        alt: 'Angled side view of pear studs showing open yellow gold basket and posts',
         label: 'Side',
       },
     ],
