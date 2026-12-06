@@ -11,7 +11,6 @@ import { dbtyCenterSprites } from './dbtyCenters.generated'
 
 export type DbtyShapeId = 'round' | 'oval' | 'pear' | 'marquise' | 'emerald'
 export type DbtyOrientation = 'ns' | 'ew'
-export type DbtyMetalId = 'yellow-gold' | 'white-gold'
 export type Pt = { x: number; y: number }
 
 export type DbtyShape = {
@@ -37,32 +36,27 @@ export const dbtyConfig = {
     mobilePattern: 'images/dbty/turn-sm/frame_{i}.webp',
   },
 
+  /**
+   * The bust is always framed whole (no zoom, no sideways motion). While the section is
+   * pinned, scroll only drives the turn and then fades the necklace + configurator in.
+   */
   scroll: {
-    /** Extra scroll distance while the section is pinned (vh). */
-    desktopVh: 230,
-    mobileVh: 150,
-    /** [0, revealEnd]: camera pulls back from the neck to the full bust. */
-    revealEnd: 0.3,
-    /** [revealEnd, turnEnd]: the bust turns (one direction only). */
-    turnEnd: 0.8,
-    /** [turnEnd, settleEnd]: necklace + configurator fade in; the rest is a hold on the final frame. */
-    settleEnd: 0.92,
-    /** GSAP scrub smoothing (s). */
-    scrub: 0.6,
+    /** Extra scroll distance while the section is pinned (vh). Short = a light flick turns it. */
+    desktopVh: 120,
+    mobileVh: 90,
+    /** [0, turnEnd]: the bust turns (one direction only). */
+    turnEnd: 0.72,
+    /** [turnEnd, settleEnd]: necklace + configurator fade in; the rest is a short hold. */
+    settleEnd: 0.9,
+    /** GSAP scrub smoothing (s) — how softly the turn catches up to the scroll position. */
+    scrub: 0.9,
   },
 
-  /**
-   * Camera over the frame. centerY is normalized frame coords; scale 1 = whole bust.
-   * Horizontal center never changes — the bust does not slide sideways.
-   */
-  camera: {
-    start: { scale: 2.1, centerY: 0.27 },
-    end: { scale: 1, centerY: 0.5 },
-    /** As the necklace appears the camera eases in on the chest so true-scale jewelry reads. */
-    focus: { scale: 1.5, centerY: 0.4 },
-    /** Mobile: the controls slide up as a sheet over the lower half, so frame the necklace higher. */
-    focusMobile: { scale: 1.4, centerY: 0.57 },
-    centerX: 0.5,
+  /** Mobile tap-to-zoom on the bust (after the turn): magnification and the frame-px point to centre. */
+  tapZoom: {
+    scale: 2.1,
+    focus: { x: 440, y: 520 },
+    durationMs: 520,
   },
 
   necklace: {
@@ -106,30 +100,16 @@ export const dbtyConfig = {
     crossfadeMs: 200,
   },
 
-  metals: [
-    {
-      id: 'yellow-gold' as DbtyMetalId,
-      label: '14k yellow gold',
-      short: 'Yellow gold',
-      available: true,
-      chain: { dark: '#7d5a1c', mid: '#c49a45', light: '#f2d48a', spec: '#fff4cf' },
-      spriteSuffix: '',
-    },
-    {
-      id: 'white-gold' as DbtyMetalId,
-      label: '14k white gold',
-      short: 'White gold',
-      available: false,
-      chain: { dark: '#6f7275', mid: '#b9bcbf', light: '#e9ebec', spec: '#ffffff' },
-      /** Expects centers/<shape>-<orient>-wg.png and station-wg.png when enabled. */
-      spriteSuffix: '-wg',
-    },
-  ],
+  /** Diamonds by the Yard is made in 14k yellow gold only. */
+  metal: {
+    label: '14k yellow gold',
+    chain: { dark: '#7d5a1c', mid: '#c49a45', light: '#f2d48a', spec: '#fff4cf' },
+  },
 
   /**
    * Optional real photographs of the finished necklace on the bust at the final frame
-   * (900 × 1200, same camera as frame_039). Key: `${shape}-${orientation}-${carat}-${metal}`,
-   * e.g. 'round-ns-3-yellow-gold'. When present they replace the layered composite.
+   * (900 × 1200, same camera as frame_039). Key: `${shape}-${orientation}-${carat}`,
+   * e.g. 'round-ns-3'. When present they replace the layered composite.
    */
   fullPhotos: {} as Record<string, string>,
 
@@ -233,29 +213,15 @@ export function formatCarat(carat: number): string {
   return `${carat} ct`
 }
 
-export function metalById(id: DbtyMetalId) {
-  return dbtyConfig.metals.find((m) => m.id === id) ?? dbtyConfig.metals[0]
-}
-
-export function formatSelection(
-  shape: DbtyShape,
-  orientation: DbtyOrientation,
-  carat: number,
-  metalId: DbtyMetalId,
-): string {
+export function formatSelection(shape: DbtyShape, orientation: DbtyOrientation, carat: number): string {
   const parts = [shape.label]
   if (shape.orientations.length > 1) parts.push(orientationLabels[orientation])
-  parts.push(formatCarat(carat), metalById(metalId).short)
+  parts.push(formatCarat(carat), dbtyConfig.metal.label)
   return parts.join(' · ')
 }
 
-export function fullPhotoKey(
-  shape: DbtyShapeId,
-  orientation: DbtyOrientation,
-  carat: number,
-  metal: DbtyMetalId,
-): string {
-  return `${shape}-${orientation}-${carat}-${metal}`
+export function fullPhotoKey(shape: DbtyShapeId, orientation: DbtyOrientation, carat: number): string {
+  return `${shape}-${orientation}-${carat}`
 }
 
 export function frameSrc(i: number, mobile: boolean): string {

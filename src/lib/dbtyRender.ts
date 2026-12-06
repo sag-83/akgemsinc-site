@@ -2,9 +2,7 @@ import {
   centerMmScale,
   centerSprite,
   dbtyConfig,
-  metalById,
   stationSprite,
-  type DbtyMetalId,
   type DbtyOrientation,
   type DbtyShapeId,
   type Pt,
@@ -17,12 +15,29 @@ const FH = dbtyConfig.frames.height
 
 export type View = { k: number; tx: number; ty: number }
 
-/** Frame-px → css-px transform for a stage of w × h at camera scale/center. */
-export function computeView(w: number, h: number, scale: number, centerY: number): View {
+export type Zoom = {
+  /** 0 = whole bust (the scroll framing), 1 = fully zoomed on the necklace. */
+  t: number
+  /** Visible stage height in css px (mobile: above the controls sheet). */
+  visibleH: number
+}
+
+/**
+ * Frame-px → css-px transform. Scroll framing is fixed (whole frame covers the stage,
+ * centred). The optional tap-zoom eases toward the necklace, keeping it centred in the
+ * visible part of the stage.
+ */
+export function computeView(w: number, h: number, zoom?: Zoom): View {
   const k0 = Math.max(w / FW, h / FH)
-  const k = k0 * scale
-  let tx = w / 2 - dbtyConfig.camera.centerX * FW * k
-  let ty = h / 2 - centerY * FH * k
+  const z = zoom?.t ?? 0
+  if (z <= 0) return { k: k0, tx: (w - FW * k0) / 2, ty: (h - FH * k0) / 2 }
+  const { scale, focus } = dbtyConfig.tapZoom
+  const k = k0 * (1 + (scale - 1) * z)
+  const fx = FW / 2 + (focus.x - FW / 2) * z
+  const fy = FH / 2 + (focus.y - FH / 2) * z
+  const sy = h / 2 + ((zoom?.visibleH ?? h) / 2 - h / 2) * z
+  let tx = w / 2 - fx * k
+  let ty = sy - fy * k
   tx = Math.min(0, Math.max(w - FW * k, tx))
   ty = Math.min(0, Math.max(h - FH * k, ty))
   return { k, tx, ty }
@@ -87,7 +102,6 @@ export type Selection = {
   shape: DbtyShapeId
   orientation: DbtyOrientation
   carat: number
-  metal: DbtyMetalId
 }
 
 export type NecklaceLayout = {
@@ -297,7 +311,7 @@ export function buildJewelryLayer(
 ): HTMLCanvasElement {
   const n = dbtyConfig.necklace
   const r = dbtyConfig.render
-  const pal = metalById(sel.metal).chain
+  const pal = dbtyConfig.metal.chain
   const lay = layoutNecklace(sel)
 
   const W = Math.round(FW * scale)

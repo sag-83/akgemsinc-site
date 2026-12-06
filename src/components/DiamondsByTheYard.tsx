@@ -11,10 +11,8 @@ import {
   formatSelection,
   frameSrc,
   fullPhotoKey,
-  metalById,
   orientationLabels,
   stationSprite,
-  type DbtyMetalId,
   type DbtyOrientation,
   type DbtyShapeId,
 } from '../data/diamondsByTheYard'
@@ -31,12 +29,24 @@ gsap.registerPlugin(ScrollTrigger)
 const FW = dbtyConfig.frames.width
 const FH = dbtyConfig.frames.height
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 /** Gentle start, long soft settle on the final frame. */
 const easeTurn = (t: number) => {
   const s = t * t * (3 - 2 * t)
   return 1 - Math.pow(1 - s, 1.7)
+}
+
+/** Decode up front so the first draw of a frame never stalls the scroll. */
+async function loadFrame(path: string): Promise<CanvasImageSource> {
+  const img = await loadImage(path)
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(img)
+    } catch {
+      /* fall back to the element */
+    }
+  }
+  return img
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -47,7 +57,12 @@ function loadImage(path: string): Promise<HTMLImageElement> {
     p = new Promise((resolve, reject) => {
       const img = new Image()
       img.decoding = 'async'
-      img.onload = () => resolve(img)
+      img.onload = () => {
+        img.decode().then(
+          () => resolve(img),
+          () => resolve(img),
+        )
+      }
       img.onerror = () => reject(new Error(`Failed to load ${src}`))
       img.src = src
     })
@@ -57,31 +72,17 @@ function loadImage(path: string): Promise<HTMLImageElement> {
 }
 
 function centerSrc(sel: Selection) {
-  const sprite = centerSprite(sel.shape, sel.orientation)
-  const suffix = metalById(sel.metal).spriteSuffix
-  return suffix ? sprite.src.replace('.png', `${suffix}.png`) : sprite.src
+  return centerSprite(sel.shape, sel.orientation).src
 }
 
-function stationSrc(metal: DbtyMetalId) {
-  const suffix = metalById(metal).spriteSuffix
-  const src = stationSprite().src
-  return suffix ? src.replace('.png', `${suffix}.png`) : src
-}
+type Phase = { turn: number; jewel: number; panel: number }
 
-type Phase = { scale: number; centerY: number; turn: number; jewel: number; panel: number }
-
-/** Scroll progress (0–1) → camera, turn, necklace and panel state. */
-function phaseAt(p: number, mobile = false): Phase {
-  const { revealEnd, turnEnd, settleEnd } = dbtyConfig.scroll
-  const cam = dbtyConfig.camera
-  const target = mobile ? cam.focusMobile : cam.focus
-  const reveal = easeInOutCubic(clamp01(p / revealEnd))
-  const turn = easeTurn(clamp01((p - revealEnd) / (turnEnd - revealEnd)))
+/** Scroll progress (0–1) → turn, necklace and panel state. The framing never changes. */
+function phaseAt(p: number): Phase {
+  const { turnEnd, settleEnd } = dbtyConfig.scroll
+  const turn = easeTurn(clamp01(p / turnEnd))
   const settle = clamp01((p - turnEnd) / (settleEnd - turnEnd))
-  const focus = easeInOutCubic(settle)
   return {
-    scale: lerp(lerp(cam.start.scale, cam.end.scale, reveal), target.scale, focus),
-    centerY: lerp(lerp(cam.start.centerY, cam.end.centerY, reveal), target.centerY, focus),
     turn,
     jewel: easeInOutCubic(clamp01(settle / 0.7)),
     panel: easeInOutCubic(clamp01((settle - 0.25) / 0.75)),
@@ -100,6 +101,7 @@ export function DiamondsByTheYard() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const controlsRef = useRef<HTMLDivElement>(null)
   const coordRef = useRef<HTMLSpanElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
 
   const [env] = useState(() => {
     const w = typeof window !== 'undefined' ? window : null
@@ -112,10 +114,10 @@ export function DiamondsByTheYard() {
   const [shapeId, setShapeId] = useState<DbtyShapeId>('round')
   const [orientation, setOrientation] = useState<DbtyOrientation>('ns')
   const [carat, setCarat] = useState(3)
-  const [metalId, setMetalId] = useState<DbtyMetalId>('yellow-gold')
   const [debug, setDebug] = useState(() => devFlag('debug'))
   const [controlsLive, setControlsLive] = useState(env.reduced)
   const [ready, setReady] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
 
   const shape = useMemo(() => dbtyShapes.find((s) => s.id === shapeId) ?? dbtyShapes[0], [shapeId])
   const sel: Selection = useMemo(
@@ -123,15 +125,19 @@ export function DiamondsByTheYard() {
       shape: shapeId,
       orientation: shape.orientations.includes(orientation) ? orientation : shape.defaultOrientation,
       carat,
-      metal: metalId,
     }),
-    [shapeId, shape, orientation, carat, metalId],
+    [shapeId, shape, orientation, carat],
   )
 
   // render state lives in refs so scroll-driven painting never re-renders React
   const r = useRef({
-    frames: [] as (HTMLImageElement | null)[],
-    phase: phaseAt(env.reduced ? 1 : 0, env.mobile),
+    frames: [] as (CanvasImageSource | null)[],
+    phase: phaseAt(env.reduced ? 1 : 0),
+    /** last painted state — skip redraws when the scroll hasn't moved anything */
+    painted: '',
+    /** mobile tap-zoom progress (0–1) and the stage height left visible above the sheet */
+    zoom: { t: 0 },
+    sheetH: 0,
     view: null as View | null,
     jewelCur: null as HTMLCanvasElement | null,
     jewelPrev: null as HTMLCanvasElement | null,
@@ -145,17 +151,20 @@ export function DiamondsByTheYard() {
   }, [sel, debug])
 
   /* ---------------------------------------------------------------- paint */
-  const paint = useCallback(() => {
+  const paint = useCallback((force = false) => {
     const canvas = canvasRef.current
-    const ctx = canvas?.getContext('2d')
+    const ctx = canvas?.getContext('2d', { alpha: false })
     if (!canvas || !ctx) return
     const st = r.current
     const w = canvas.clientWidth
     const h = canvas.clientHeight
     if (w < 2 || h < 2) return
-    const dpr = canvas.width / w
     const ph = st.phase
-    const view = computeView(w, h, ph.scale, ph.centerY)
+    const key = `${ph.turn.toFixed(4)}|${ph.jewel.toFixed(3)}|${st.fade.toFixed(3)}|${st.zoom.t.toFixed(4)}|${st.sheetH}|${canvas.width}x${canvas.height}|${st.debug}`
+    if (!force && key === st.painted) return
+    st.painted = key
+    const dpr = canvas.width / w
+    const view = computeView(w, h, { t: st.zoom.t, visibleH: Math.max(h * 0.4, h - st.sheetH) })
     st.view = view
 
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -205,10 +214,20 @@ export function DiamondsByTheYard() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       canvas.width = Math.max(1, Math.round(rect.width * dpr))
       canvas.height = Math.max(1, Math.round(rect.height * dpr))
-      paint()
+      paint(true)
     }
-    const ro = new ResizeObserver(resize)
+    const measureSheet = () => {
+      const sheet = sheetRef.current
+      // the sheet only overlays the stage on mobile; on desktop it is a side column
+      r.current.sheetH = sheet && window.matchMedia('(max-width: 767px)').matches ? sheet.offsetHeight : 0
+    }
+    const ro = new ResizeObserver(() => {
+      measureSheet()
+      resize()
+    })
     ro.observe(stage)
+    if (sheetRef.current) ro.observe(sheetRef.current)
+    measureSheet()
     resize()
     return () => ro.disconnect()
   }, [paint])
@@ -221,10 +240,10 @@ export function DiamondsByTheYard() {
     st.frames = Array.from({ length: n }, () => null)
     const load = async (i: number) => {
       try {
-        const img = await loadImage(frameSrc(i, env.mobile))
+        const img = await loadFrame(frameSrc(i, env.mobile))
         if (cancelled) return
         st.frames[i] = img
-        paint()
+        paint(true)
       } catch {
         /* missing frame: paint falls back to the previous loaded one */
       }
@@ -244,7 +263,7 @@ export function DiamondsByTheYard() {
       if (cancelled) return
       for (const s of dbtyShapes) {
         for (const o of s.orientations) {
-          void loadImage(centerSrc({ shape: s.id, orientation: o, carat: 3, metal: 'yellow-gold' })).catch(
+          void loadImage(centerSrc({ shape: s.id, orientation: o, carat: 3 })).catch(
             () => {},
           )
         }
@@ -261,7 +280,7 @@ export function DiamondsByTheYard() {
     let raf = 0
     const st = r.current
     void (async () => {
-      const key = fullPhotoKey(sel.shape, sel.orientation, sel.carat, sel.metal)
+      const key = fullPhotoKey(sel.shape, sel.orientation, sel.carat)
       const photo = dbtyConfig.fullPhotos[key]
       let layer: HTMLCanvasElement
       if (photo) {
@@ -274,7 +293,7 @@ export function DiamondsByTheYard() {
       } else {
         const [center, station] = await Promise.all([
           loadImage(centerSrc(sel)).catch(() => null),
-          loadImage(stationSrc(sel.metal)).catch(() => null),
+          loadImage(stationSprite().src).catch(() => null),
         ])
         const scale = env.mobile ? dbtyConfig.render.layerScale.mobile : dbtyConfig.render.layerScale.desktop
         layer = buildJewelryLayer(sel, { center, station }, scale)
@@ -285,7 +304,7 @@ export function DiamondsByTheYard() {
       st.jewelCur = layer
       if (!hadLayer || st.phase.jewel < 0.01) {
         st.fade = 1
-        paint()
+        paint(true)
         return
       }
       const t0 = performance.now()
@@ -305,8 +324,23 @@ export function DiamondsByTheYard() {
   }, [sel, env.mobile, paint])
 
   useEffect(() => {
-    paint()
+    paint(true)
   }, [debug, paint])
+
+  /* ------------------------------------------------ mobile tap-to-zoom */
+  useEffect(() => {
+    const st = r.current
+    const tween = gsap.to(st.zoom, {
+      t: zoomed && controlsLive ? 1 : 0,
+      duration: dbtyConfig.tapZoom.durationMs / 1000,
+      ease: 'power3.inOut',
+      onUpdate: () => paint(),
+    })
+    return () => {
+      tween.kill()
+    }
+  }, [zoomed, controlsLive, paint])
+
 
   /* ------------------------------------------------------- scroll timeline */
   useEffect(() => {
@@ -322,9 +356,9 @@ export function DiamondsByTheYard() {
     }
 
     if (env.reduced) {
-      st.phase = phaseAt(1, env.mobile)
+      st.phase = phaseAt(1)
       applyPanel(1)
-      paint()
+      paint(true)
       if (devFlag('final') || devFlag('debug')) {
         requestAnimationFrame(() => track.scrollIntoView({ block: 'start' }))
       }
@@ -334,12 +368,14 @@ export function DiamondsByTheYard() {
     const proxy = { p: 0 }
     let live = false
     const update = () => {
-      st.phase = phaseAt(proxy.p, env.mobile)
+      st.phase = phaseAt(proxy.p)
       applyPanel(st.phase.panel)
       const nextLive = st.phase.panel > 0.6
       if (nextLive !== live) {
         live = nextLive
         setControlsLive(nextLive)
+        // scrolling back up (controls hide) always returns to the whole bust
+        if (!nextLive) setZoomed(false)
       }
       paint()
     }
@@ -381,8 +417,8 @@ export function DiamondsByTheYard() {
   }
 
   const hasOrientation = shape.orientations.length > 1
-  const selection = formatSelection(shape, sel.orientation, carat, metalId)
-  const metal = metalById(metalId)
+  const selection = formatSelection(shape, sel.orientation, carat)
+  const metal = dbtyConfig.metal
   const inquireHref = `mailto:${contact.email}?subject=${encodeURIComponent(
     `Diamonds by the Yard inquiry — ${selection}`,
   )}&body=${encodeURIComponent(
@@ -430,7 +466,9 @@ export function DiamondsByTheYard() {
         <div className="sticky top-0 h-[100svh] overflow-hidden">
           <div className="grid h-full md:mx-auto md:w-[min(100%_-_(var(--page)*2),var(--max))] md:grid-cols-12 md:items-center md:gap-10 md:py-8">
             {/* mobile: controls are a bottom sheet over the stage; desktop: left column */}
-            <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-6 md:static md:order-1 md:col-span-5 md:max-h-full md:min-h-0">
+            <div
+              ref={sheetRef}
+              className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-6 md:static md:order-1 md:col-span-5 md:max-h-full md:min-h-0">
               <div className="hidden md:block">{header}</div>
 
               <div
@@ -470,20 +508,6 @@ export function DiamondsByTheYard() {
                   ))}
                 </OptionGroup>
 
-                <OptionGroup label="Metal">
-                  {dbtyConfig.metals.map((m) => (
-                    <Chip
-                      key={m.id}
-                      active={m.id === metalId}
-                      disabled={!m.available}
-                      onClick={() => m.available && setMetalId(m.id)}
-                    >
-                      {m.short}
-                      {!m.available ? ' · soon' : ''}
-                    </Chip>
-                  ))}
-                </OptionGroup>
-
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--line)] pt-3 md:block md:pt-4">
                   <p className="type-lead m-0 font-medium tracking-[-0.01em]" aria-live="polite">
                     {selection}
@@ -512,10 +536,32 @@ export function DiamondsByTheYard() {
                 <canvas
                   ref={canvasRef}
                   onPointerMove={onPointerMove}
+                  onClick={() => {
+                    if (env.mobile && controlsLive) setZoomed((z) => !z)
+                  }}
                   className="absolute inset-0 block h-full w-full"
                   role="img"
                   aria-label={altText}
                 />
+                {env.mobile ? (
+                  <button
+                    type="button"
+                    aria-pressed={zoomed}
+                    onClick={() => setZoomed((z) => !z)}
+                    tabIndex={controlsLive ? 0 : -1}
+                    className={`type-small absolute top-3 right-3 z-10 inline-flex! items-center gap-1.5 rounded-full! bg-[color-mix(in_srgb,var(--bg)_88%,transparent)]! px-3.5! py-2! text-[var(--ink)] shadow-[0_2px_10px_rgba(60,45,30,0.12)] backdrop-blur transition-opacity duration-300 ${
+                      controlsLive ? 'opacity-100' : 'pointer-events-none opacity-0'
+                    }`}
+                  >
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="M20 20l-3.5-3.5" />
+                      {zoomed ? null : <path d="M11 8v6" />}
+                      <path d="M8 11h6" />
+                    </svg>
+                    {zoomed ? 'Tap to zoom out' : 'Tap to zoom'}
+                  </button>
+                ) : null}
                 {!ready ? (
                   <p className="type-small absolute inset-0 m-0 flex items-center justify-center text-[var(--muted)]">
                     Loading…

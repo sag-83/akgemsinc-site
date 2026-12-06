@@ -3,7 +3,7 @@
 The round bezel asset (public/images/dbty/layers/pendant-round-yg.png) is polar-remapped
 into each outline (oval, pear, marquise, emerald) so lighting on the gold rim stays
 consistent with the photo, and the rim keeps a constant real thickness.
-Emerald gets a procedural step-cut table instead of brilliant facets.
+Emerald is ray-traced as a real step cut (emerald_rt.py) instead of warped brilliant facets.
 
 Run from the repo root:
   python3 -I scripts/dbty/build_centers.py
@@ -15,8 +15,13 @@ import json
 import math
 import os
 
+import sys
+
 import cv2
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import emerald_rt  # noqa: E402  (sibling module; -I mode skips the script dir)
 
 ROOT = os.getcwd()
 SRC = os.path.join(ROOT, 'public/images/dbty/layers/pendant-round-yg.png')
@@ -96,47 +101,6 @@ def polar_radius_fn(x, y):
     return lambda q: np.interp(q, th, r)
 
 
-def emerald_stone(px, py, A, B, rng):
-    """Step-cut shading. px,py in px relative to centre; A,B inner half dims (px)."""
-    C = (A + B) - 0.22 * B
-    ux, uy, ud = np.abs(px) / A, np.abs(py) / B, (np.abs(px) + np.abs(py)) / C
-    u = np.maximum(np.maximum(ux, uy), ud)
-    side = np.where(ud >= np.maximum(ux, uy), 2, np.where(ux >= uy, 1, 0))  # 0=N/S 1=E/W 2=corner
-    # steps from girdle inward; table reflects the steps (hall of mirrors)
-    bands = [0.9, 0.8, 0.68]
-    tone = np.zeros_like(u)
-    tones = {  # (row, side) -> tone
-        0: (0.88, 0.42, 0.66), 1: (0.3, 0.92, 0.5), 2: (0.96, 0.28, 0.74),
-    }
-    row = np.full(u.shape, 3)
-    for i, lim in enumerate(bands):
-        row = np.where((u > lim) & (row == 3), i, row)
-    for rr in range(3):
-        for s in range(3):
-            tone = np.where((row == rr) & (side == s), tones[rr][s], tone)
-    # table: scaled copy of the step pattern, darker and softer
-    ut = u / 0.68
-    trow = np.where(ut > 0.82, 0, np.where(ut > 0.6, 1, 2))
-    ttone = np.zeros_like(u)
-    tt = {0: (0.55, 0.2, 0.4), 1: (0.24, 0.62, 0.34), 2: (0.85, 0.7, 0.8)}
-    for rr in range(3):
-        for s in range(3):
-            ttone = np.where((trow == rr) & (side == s), tt[rr][s], ttone)
-    tone = np.where(row == 3, ttone, tone)
-    # bright facet edges at step boundaries
-    edge = np.zeros_like(u)
-    for lim in bands + [0.68 * 0.82, 0.68 * 0.6]:
-        edge = np.maximum(edge, np.exp(-((u - lim) / 0.006) ** 2))
-    # broad soft reflection across the table so it reads as glass, then lift into the
-    # same bright range as the brilliant-cut sprites
-    sweep = 0.12 * np.cos((px / A - py / B) * 2.2)
-    tone = np.clip(tone + 0.25 * edge + sweep + rng.normal(0, 0.02, u.shape), 0, 1)
-    tone = 0.42 + 0.58 * tone
-    dark = np.array([40, 42, 48], float)
-    light = np.array([246, 247, 250], float)
-    return dark + (light - dark) * tone[..., None]
-
-
 def build(shape, orient, src, dims=None, rim_mm=RIM_MM, name=None):
     L, W = dims or SHAPES[shape]
     x, y = outline(shape, L + 2 * rim_mm, W + 2 * rim_mm)
@@ -166,15 +130,16 @@ def build(shape, orient, src, dims=None, rim_mm=RIM_MM, name=None):
     my = (RC[1] + src_r * np.sin(th)).astype(np.float32)
     out = cv2.remap(src, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     if shape == 'emerald':
-        rng = np.random.default_rng(7)
-        # inner half-dims of the stone in this orientation
-        Ls, Ws = (L * k / 2, W * k / 2)
-        A, B = (Ws, Ls) if orient == 'ns' else (Ls, Ws)
-        stone = emerald_stone(dx, dy, A, B, rng)
-        # soft blur so steps read like glass, not vector art
-        stone = cv2.GaussianBlur(stone.astype(np.float32), (0, 0), 0.8 * SS)
-        m = (r <= inner - 0.5)[..., None]
-        out[..., :3] = np.where(m, stone[..., ::-1], out[..., :3])  # BGR
+        # stone girdle = bezel outline inset by the rim (mm, sprite axes, y down)
+        A, B = (W / 2, L / 2) if orient == 'ns' else (L / 2, W / 2)
+        c_out = 0.22 * (W / 2 + rim_mm)
+        c_stone = c_out - rim_mm * (2 - math.sqrt(2))
+        m = r <= inner - 0.5
+        rgb = emerald_rt.render(A, B, c_stone, W, (dx[m] / k).astype(float), (dy[m] / k).astype(float))
+        stone = (rgb * 255).astype(np.float32)
+        out_f = out[..., :3].astype(np.float32)
+        out_f[m] = stone[:, ::-1]  # RGB -> BGR
+        out[..., :3] = np.clip(out_f, 0, 255).astype(np.uint8)
     alpha = np.where(r <= Ro, 255, 0).astype(np.uint8)
     out[..., 3] = alpha
     # premultiply-safe downsample: zero colour outside to avoid fringes

@@ -75,7 +75,8 @@ export function Gallery({ active }: GalleryProps) {
       : `Full ${lineName?.toLowerCase() ?? 'line'} catalog.`
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
+    // Touch and pen already scroll natively; mouse drag is emulated here.
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
     const scroller = scrollerRef.current
     if (!scroller) return
     dragRef.current = {
@@ -84,7 +85,8 @@ export function Gallery({ active }: GalleryProps) {
       startScroll: scroller.scrollLeft,
       moved: false,
     }
-    scroller.setPointerCapture(event.pointerId)
+    // Don't capture yet: capturing on pointerdown retargets the click to the scroller,
+    // so a plain click on a piece would never open it.
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -92,7 +94,11 @@ export function Gallery({ active }: GalleryProps) {
     const scroller = scrollerRef.current
     if (!drag || !scroller || drag.pointerId !== event.pointerId) return
     const delta = event.clientX - drag.startX
-    if (Math.abs(delta) > 6) drag.moved = true
+    if (!drag.moved) {
+      if (Math.abs(delta) <= 6) return
+      drag.moved = true
+      scroller.setPointerCapture(event.pointerId)
+    }
     scroller.scrollLeft = drag.startScroll - delta
   }
 
