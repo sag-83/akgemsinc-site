@@ -50,6 +50,14 @@ export function Gallery({ active }: GalleryProps) {
         <div>
           <h2 className="type-head m-0">{heading}</h2>
           <p className="type-body mt-4 m-0 max-w-lg text-[var(--muted)]">{subcopy}</p>
+          {active === 'earrings' ? (
+            <a
+              href="#stud-try-on"
+              className="type-small mt-4 inline-flex font-medium tracking-[0.06em] uppercase text-[var(--accent)] transition-opacity hover:opacity-80"
+            >
+              Try stud placement ↓
+            </a>
+          ) : null}
         </div>
         {pieces.length > 1 ? (
           <div className="flex gap-2">

@@ -9,6 +9,7 @@ import { Hero } from './components/Hero'
 import { Intro } from './components/Intro'
 import { Lines } from './components/Lines'
 import { SmoothScroll } from './components/SmoothScroll'
+import { StudTryOn } from './components/StudTryOn'
 import type { ProductLineId } from './data/catalog'
 
 export default function App() {
@@ -21,6 +22,7 @@ export default function App() {
         <Intro />
         <Lines active={activeLine} onSelect={setActiveLine} />
         <Gallery active={activeLine} />
+        {activeLine === 'earrings' ? <StudTryOn /> : null}
         <CustomShop />
         <About />
         <Contact />
