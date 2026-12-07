@@ -50,12 +50,41 @@ export const dbtyConfig = {
     settleEnd: 0.9,
     /** GSAP scrub smoothing (s) — how softly the turn catches up to the scroll position. */
     scrub: 1.1,
-    /** Lock-in snap target: pausing mid-turn glides on to this progress (finished pose). */
+    /**
+     * Lock-in snap target: pausing mid-turn while scrolling DOWN glides on to this progress
+     * (finished pose). Scrolling up never snaps, so the whole sequence plays back in reverse.
+     */
     lockAt: 0.96,
     /** The necklace settles onto the chest from this many frame px above. */
     settleDropPx: 12,
-    /** Where to keep in view when a narrow/tall stage crops the frame vertically (frame px). */
-    focusY: 470,
+  },
+
+  /**
+   * What the stage fits (frame px). The frames are transparent around the bust, so the
+   * stage shows exactly this box, centred. Mobile's stage is short (the controls sit under
+   * it), so it frames the bust from the cap to just below the center stone.
+   */
+  framing: {
+    desktop: { x: 0, y: 0, w: 900, h: 1200 },
+    mobile: { x: 105, y: 20, w: 730, h: 740 },
+  },
+
+  /**
+   * Magnifier loupes shown once the necklace locks in: one on the center stone, one on a
+   * single station with a little chain. at = lens centre, r = lens radius (frame px),
+   * zoom = magnification relative to the bust. Placed in empty space beside the final pose.
+   */
+  loupes: {
+    desktop: [
+      { target: 'center' as const, at: { x: 785, y: 690 }, r: 98, zoom: 4.2, label: 'Center stone' },
+      { target: 'station' as const, at: { x: 128, y: 735 }, r: 86, zoom: 5.5, label: 'Bezel station', station: 2 },
+    ],
+    mobile: [
+      { target: 'center' as const, at: { x: 748, y: 128 }, r: 78, zoom: 3.6, label: 'Center stone' },
+      { target: 'station' as const, at: { x: 196, y: 128 }, r: 70, zoom: 4.6, label: 'Station', station: 0 },
+    ],
+    /** px per frame px for the sharp loupe crops */
+    cropScale: 10,
   },
 
   /** Mobile tap-to-zoom on the bust (after the turn): magnification and the frame-px point to centre. */

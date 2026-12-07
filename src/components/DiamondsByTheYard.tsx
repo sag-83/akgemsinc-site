@@ -21,6 +21,9 @@ import {
   computeView,
   drawDebug,
   drawGlint,
+  drawLoupe,
+  loupeFocus,
+  type LoupeSpec,
   type Selection,
   type View,
 } from '../lib/dbtyRender'
@@ -110,6 +113,8 @@ export function DiamondsByTheYard() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const controlsRef = useRef<HTMLDivElement>(null)
   const coordRef = useRef<HTMLSpanElement>(null)
+  const progressRef = useRef<HTMLSpanElement>(null)
+  const lockRef = useRef<HTMLDivElement>(null)
 
   const [env] = useState(() => {
     const w = typeof window !== 'undefined' ? window : null
@@ -145,9 +150,14 @@ export function DiamondsByTheYard() {
     painted: '',
     /** mobile tap-zoom progress (0–1) and the stage height left visible above the sheet */
     zoom: { t: 0 },
-    /** one glint across the center stone when the scroll animation locks in */
+    /** the lock-in beat: one glint across the center stone + a tiny settle of the stage */
     glint: { t: 0, armed: true },
-    bg: '#f6f1e8',
+    bump: { t: 0 },
+    /** loupes animate in after the lock (0–1) */
+    loupe: { t: 0 },
+    loupeCrops: [] as (HTMLCanvasElement | null)[],
+    /** scratch canvas: neighbouring frames are crossfaded here before going on the stage */
+    blend: null as HTMLCanvasElement | null,
     view: null as View | null,
     jewelCur: null as HTMLCanvasElement | null,
     jewelPrev: null as HTMLCanvasElement | null,
@@ -163,43 +173,78 @@ export function DiamondsByTheYard() {
   /* ---------------------------------------------------------------- paint */
   const paint = useCallback((force = false) => {
     const canvas = canvasRef.current
-    const ctx = canvas?.getContext('2d', { alpha: false })
+    const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const st = r.current
     const w = canvas.clientWidth
     const h = canvas.clientHeight
     if (w < 2 || h < 2) return
     const ph = st.phase
-    const key = `${ph.turn.toFixed(4)}|${ph.jewel.toFixed(3)}|${ph.drop.toFixed(4)}|${st.glint.t.toFixed(3)}|${st.fade.toFixed(3)}|${st.zoom.t.toFixed(4)}|${canvas.width}x${canvas.height}|${st.debug}`
+    const key = `${ph.turn.toFixed(4)}|${ph.jewel.toFixed(3)}|${ph.drop.toFixed(4)}|${st.glint.t.toFixed(3)}|${st.bump.t.toFixed(3)}|${st.loupe.t.toFixed(3)}|${st.fade.toFixed(3)}|${st.zoom.t.toFixed(4)}|${canvas.width}x${canvas.height}|${st.debug}`
     if (!force && key === st.painted) return
     st.painted = key
     const dpr = canvas.width / w
-    const view = computeView(w, h, { t: st.zoom.t, visibleH: h })
+    const box = env.mobile ? dbtyConfig.framing.mobile : dbtyConfig.framing.desktop
+    const view = computeView(w, h, box, { t: st.zoom.t })
     st.view = view
+    // lock-in: the stage gives a barely-there settle around the center stone
+    let { k, tx, ty } = view
+    if (st.bump.t > 0 && st.bump.t < 1) {
+      const s = 1 + 0.012 * Math.sin(Math.PI * st.bump.t) * (1 - st.bump.t)
+      const hp = dbtyConfig.necklace.hangPoint
+      const cx = tx + hp.x * k
+      const cy = ty + hp.y * k
+      k *= s
+      tx = cx - hp.x * k
+      ty = cy - hp.y * k
+    }
 
+    // The frames are transparent around the bust: the page colour shows through, so the
+    // stage can never show a box (mobile Safari decodes photos a few levels off the CSS bg).
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
-    ctx.fillStyle = st.bg // the frames are flat-fielded to the site background
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.tx, dpr * view.ty)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
+    const toStage = () => ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty)
 
-    // bust frame — blend neighbours so the 40-frame turn scrubs smoothly
+    // bust frame — crossfade neighbours so the 40-frame turn scrubs smoothly. With alpha,
+    // "B over A" isn't a crossfade, so mix them additively on a scratch canvas first.
     const n = dbtyConfig.frames.count
     const f = ph.turn * (n - 1)
     const base = Math.floor(f)
     let i0 = base
     while (i0 > 0 && !st.frames[i0]) i0 -= 1
     const a = st.frames[i0]
-    if (a) ctx.drawImage(a, 0, 0, FW, FH)
     const frac = f - base
     const b = st.frames[base + 1]
-    if (b && frac > 0.01 && i0 === base) {
-      ctx.globalAlpha = frac
-      ctx.drawImage(b, 0, 0, FW, FH)
-      ctx.globalAlpha = 1
+    if (a && b && frac > 0.01 && i0 === base) {
+      let bc = st.blend
+      if (!bc) bc = st.blend = document.createElement('canvas')
+      if (bc.width !== canvas.width || bc.height !== canvas.height) {
+        bc.width = canvas.width
+        bc.height = canvas.height
+      }
+      const g = bc.getContext('2d')
+      if (g) {
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.globalCompositeOperation = 'source-over'
+        g.globalAlpha = 1
+        g.clearRect(0, 0, bc.width, bc.height)
+        g.imageSmoothingQuality = 'high'
+        g.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty)
+        g.globalAlpha = 1 - frac
+        g.drawImage(a, 0, 0, FW, FH)
+        g.globalCompositeOperation = 'lighter'
+        g.globalAlpha = frac
+        g.drawImage(b, 0, 0, FW, FH)
+        ctx.drawImage(bc, 0, 0)
+      }
+    } else if (a) {
+      toStage()
+      ctx.drawImage(a, 0, 0, FW, FH)
     }
+    toStage()
 
     // necklace — only on the final frame; fades in, then sits fully opaque
     if (ph.jewel > 0.001 && st.jewelCur) {
@@ -214,8 +259,18 @@ export function DiamondsByTheYard() {
       ctx.globalAlpha = 1
       if (st.glint.t > 0 && st.glint.t < 1) drawGlint(ctx, st.sel, st.glint.t)
     }
+
+    // loupes: magnified center stone and one station (hidden while tap-zoomed)
+    const lt = st.loupe.t * (1 - st.zoom.t)
+    if (lt > 0.001 && ph.jewel > 0.99) {
+      const specs = (env.mobile ? dbtyConfig.loupes.mobile : dbtyConfig.loupes.desktop) as LoupeSpec[]
+      specs.forEach((spec, i) => {
+        const stagger = Math.min(1, Math.max(0, lt * 1.35 - i * 0.35))
+        drawLoupe(ctx, spec, loupeFocus(st.sel, spec), st.loupeCrops[i] ?? null, st.frames[n - 1], stagger, k)
+      })
+    }
     if (st.debug && ph.jewel > 0.5) drawDebug(ctx, st.sel)
-  }, [])
+  }, [env.mobile])
 
   /* ------------------------------------------------------- canvas sizing */
   useEffect(() => {
@@ -229,7 +284,6 @@ export function DiamondsByTheYard() {
       canvas.height = Math.max(1, Math.round(rect.height * dpr))
       paint(true)
     }
-    r.current.bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f1e8'
     const ro = new ResizeObserver(resize)
     ro.observe(stage)
     resize()
@@ -303,6 +357,20 @@ export function DiamondsByTheYard() {
         layer = buildJewelryLayer(sel, { center, station }, scale)
       }
       if (cancelled) return
+      // sharp crops for the loupes (same composite, rendered at a much higher scale)
+      if (!photo) {
+        const [center, station] = await Promise.all([
+          loadImage(centerSrc(sel)).catch(() => null),
+          loadImage(stationSprite().src).catch(() => null),
+        ])
+        if (cancelled) return
+        const specs = (env.mobile ? dbtyConfig.loupes.mobile : dbtyConfig.loupes.desktop) as LoupeSpec[]
+        st.loupeCrops = specs.map((spec) =>
+          buildJewelryLayer(sel, { center, station }, dbtyConfig.loupes.cropScale, loupeFocus(sel, spec).region),
+        )
+      } else {
+        st.loupeCrops = []
+      }
       const hadLayer = !!st.jewelCur
       st.jewelPrev = st.jewelCur
       st.jewelCur = layer
@@ -367,6 +435,7 @@ export function DiamondsByTheYard() {
 
     if (env.reduced) {
       st.phase = phaseAt(1)
+      st.loupe.t = 1
       applyPanel(1)
       paint(true)
       if (devFlag('final') || devFlag('debug')) {
@@ -387,11 +456,31 @@ export function DiamondsByTheYard() {
         // scrolling back up (controls hide) always returns to the whole bust
         if (!nextLive) setZoomed(false)
       }
-      // the lock-in beat: one glint sweeps the center stone when the necklace lands
-      if (st.phase.jewel < 0.3) st.glint.armed = true
+      // progress hairline under the stage: fills with the turn, then marks the lock
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${Math.min(1, proxy.p / dbtyConfig.scroll.settleEnd).toFixed(4)})`
+      }
+      // The lock-in beat — the "you're done, now customise" moment: the necklace lands, the
+      // stage gives a tiny settle, one glint sweeps the center stone, a haptic tick on phones
+      // that support it, the hairline flashes, then the loupes draw out.
+      if (st.phase.jewel < 0.3) {
+        if (!st.glint.armed) {
+          st.glint.armed = true
+          gsap.to(st.loupe, { t: 0, duration: 0.35, ease: 'power2.out', onUpdate: () => paint() })
+          lockRef.current?.removeAttribute('data-locked')
+        }
+      }
       if (st.glint.armed && st.phase.drop > 0.995 && st.phase.jewel > 0.99) {
         st.glint.armed = false
         gsap.fromTo(st.glint, { t: 0.001 }, { t: 1, duration: 1.1, ease: 'power1.inOut', onUpdate: () => paint() })
+        gsap.fromTo(st.bump, { t: 0.001 }, { t: 1, duration: 0.7, ease: 'power2.out', onUpdate: () => paint() })
+        gsap.fromTo(st.loupe, { t: 0 }, { t: 1, duration: 1.2, delay: 0.35, ease: 'power2.out', onUpdate: () => paint() })
+        lockRef.current?.setAttribute('data-locked', '')
+        try {
+          navigator.vibrate?.(12)
+        } catch {
+          /* not allowed without a gesture on some browsers */
+        }
       }
       paint()
     }
@@ -405,14 +494,17 @@ export function DiamondsByTheYard() {
         end: 'bottom bottom',
         scrub: dbtyConfig.scroll.scrub,
         invalidateOnRefresh: true,
-        // Lock-in: once you pause mid-turn, glide on (in the direction you were going)
-        // to the finished pose — or back to the start — instead of resting half-turned.
+        // Lock-in: pausing mid-turn while scrolling DOWN glides on to the finished pose.
+        // Scrolling UP never snaps — the necklace fades and the bust turns back exactly as
+        // far as you scroll, so the whole sequence plays in reverse.
         snap: {
-          snapTo: [0, dbtyConfig.scroll.lockAt],
-          directional: true,
-          delay: 0.2,
-          duration: { min: 0.35, max: 0.9 },
-          ease: 'power3.inOut',
+          snapTo: (v: number, self?: { direction: number }) => {
+            if (!self || self.direction < 0) return v
+            return v > 0.03 && v < dbtyConfig.scroll.lockAt ? dbtyConfig.scroll.lockAt : v
+          },
+          delay: 0.18,
+          duration: { min: 0.4, max: 1.0 },
+          ease: 'power2.inOut',
         },
       },
     })
@@ -564,9 +656,27 @@ export function DiamondsByTheYard() {
                     if (env.mobile && controlsLive) setZoomed((z) => !z)
                   }}
                   className="absolute inset-0 block h-full w-full"
+                  style={
+                    env.mobile
+                      ? {
+                          // the bust continues below the short mobile stage: fade it out
+                          maskImage: 'linear-gradient(to bottom, #000 84%, transparent 100%)',
+                          WebkitMaskImage: 'linear-gradient(to bottom, #000 84%, transparent 100%)',
+                        }
+                      : undefined
+                  }
                   role="img"
                   aria-label={altText}
                 />
+                {env.reduced ? null : (
+                  <div
+                    ref={lockRef}
+                    aria-hidden="true"
+                    className="dbty-lock pointer-events-none absolute bottom-2 left-1/2 h-px w-20 -translate-x-1/2 overflow-hidden bg-[var(--line)] md:bottom-3 md:w-28"
+                  >
+                    <span ref={progressRef} className="block h-full w-full origin-left bg-[var(--ink)]" style={{ transform: 'scaleX(0)' }} />
+                  </div>
+                )}
                 {env.mobile ? (
                   <button
                     type="button"

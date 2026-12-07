@@ -197,3 +197,23 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Diamonds by the Yard: the progress hairline flashes and fades when the turn locks in */
+.dbty-lock {
+  transition: opacity 0.6s ease 0.9s;
+}
+.dbty-lock > span {
+  transition: background-color 0.25s ease;
+}
+.dbty-lock[data-locked] {
+  opacity: 0;
+  animation: dbty-lock-pulse 0.9s ease-out;
+}
+.dbty-lock[data-locked] > span {
+  background-color: var(--accent);
+}
+@keyframes dbty-lock-pulse {
+  0% { transform: scaleY(1); opacity: 1; }
+  25% { transform: scaleY(3); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 1; }
+}

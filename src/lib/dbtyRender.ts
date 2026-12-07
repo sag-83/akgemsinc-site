@@ -14,37 +14,30 @@ const FH = dbtyConfig.frames.height
 /* ------------------------------------------------------------------ camera */
 
 export type View = { k: number; tx: number; ty: number }
+export type Rect = { x: number; y: number; w: number; h: number }
 
 export type Zoom = {
-  /** 0 = whole bust (the scroll framing), 1 = fully zoomed on the necklace. */
+  /** 0 = the scroll framing, 1 = fully zoomed on the necklace (mobile tap-to-zoom). */
   t: number
-  /** Visible stage height in css px (mobile: above the controls sheet). */
-  visibleH: number
 }
 
 /**
- * Frame-px → css-px transform. Scroll framing is fixed (whole frame covers the stage,
- * centred). The optional tap-zoom eases toward the necklace, keeping it centred in the
- * visible part of the stage.
+ * Frame-px → css-px transform. The frame is transparent around the bust, so the stage
+ * simply fits a subject box (frame px) inside itself, centred — on a short mobile stage that
+ * box is the bust from the cap to just under the center stone, so nothing is cropped.
+ * The optional tap-zoom eases toward the necklace.
  */
-export function computeView(w: number, h: number, zoom?: Zoom): View {
-  const k0 = Math.max(w / FW, h / FH)
+export function computeView(w: number, h: number, box: Rect, zoom?: Zoom): View {
+  const k0 = Math.min(w / box.w, h / box.h)
   const z = zoom?.t ?? 0
-  if (z <= 0) {
-    // when the stage crops the frame vertically (mobile), keep the necklace in view
-    const ty = Math.min(0, Math.max(h - FH * k0, h / 2 - dbtyConfig.scroll.focusY * k0))
-    return { k: k0, tx: (w - FW * k0) / 2, ty }
-  }
+  const bx = box.x + box.w / 2
+  const by = box.y + box.h / 2
+  if (z <= 0) return { k: k0, tx: w / 2 - bx * k0, ty: h / 2 - by * k0 }
   const { scale, focus } = dbtyConfig.tapZoom
   const k = k0 * (1 + (scale - 1) * z)
-  const fx = FW / 2 + (focus.x - FW / 2) * z
-  const fy = FH / 2 + (focus.y - FH / 2) * z
-  const sy = h / 2 + ((zoom?.visibleH ?? h) / 2 - h / 2) * z
-  let tx = w / 2 - fx * k
-  let ty = sy - fy * k
-  tx = Math.min(0, Math.max(w - FW * k, tx))
-  ty = Math.min(0, Math.max(h - FH * k, ty))
-  return { k, tx, ty }
+  const fx = bx + (focus.x - bx) * z
+  const fy = by + (focus.y - by) * z
+  return { k, tx: w / 2 - fx * k, ty: h / 2 - fy * k }
 }
 
 /* --------------------------------------------------------------- geometry */
@@ -400,14 +393,18 @@ export function buildJewelryLayer(
   sel: Selection,
   assets: JewelryAssets,
   scale: number,
+  /** Render only this frame-px region (used for the sharp loupe crops). Default: whole frame. */
+  region: Rect = { x: 0, y: 0, w: FW, h: FH },
 ): HTMLCanvasElement {
   const n = dbtyConfig.necklace
   const r = dbtyConfig.render
   const pal = dbtyConfig.metal.chain
   const lay = layoutNecklace(sel)
 
-  const W = Math.round(FW * scale)
-  const H = Math.round(FH * scale)
+  const W = Math.round(region.w * scale)
+  const H = Math.round(region.h * scale)
+  const ox = -region.x * scale
+  const oy = -region.y * scale
 
   // 1) jewelry only
   const jew = document.createElement('canvas')
@@ -415,7 +412,7 @@ export function buildJewelryLayer(
   jew.height = H
   const j = jew.getContext('2d')
   if (!j) return jew
-  j.setTransform(scale, 0, 0, scale, 0, 0)
+  j.setTransform(scale, 0, 0, scale, ox, oy)
   j.imageSmoothingEnabled = true
   j.imageSmoothingQuality = 'high'
 
@@ -444,12 +441,12 @@ export function buildJewelryLayer(
   pend.height = H
   const pg = pend.getContext('2d')
   if (pg && assets.center) {
-    pg.setTransform(scale, 0, 0, scale, 0, 0)
+    pg.setTransform(scale, 0, 0, scale, ox, oy)
     pg.imageSmoothingQuality = 'high'
     drawCup(pg, assets.center, lay.pendant.x, lay.pendant.y, lay.pendant.w, lay.pendant.h, viewDepth(depth.centerMm) * centerMmScale(sel.carat), depth.gallery, true)
     j.setTransform(1, 0, 0, 1, 0, 0)
     j.drawImage(pend, 0, 0)
-    j.setTransform(scale, 0, 0, scale, 0, 0)
+    j.setTransform(scale, 0, 0, scale, ox, oy)
   }
 
   // match the photo: warm tint + grain on jewelry pixels only (layer stays opaque)
@@ -574,5 +571,126 @@ export function drawDebug(ctx: CanvasRenderingContext2D, sel: Selection) {
     16,
     FH - 16,
   )
+  ctx.restore()
+}
+
+/* ------------------------------------------------------------------ loupes */
+
+export type LoupeTarget = 'center' | 'station'
+export type LoupeSpec = {
+  target: LoupeTarget
+  at: Pt
+  r: number
+  zoom: number
+  label: string
+  /** which station (layout order: L24, R24, L52, R52, L80, R80) */
+  station?: number
+}
+
+/** Where a loupe looks (frame px) and the region its sharp crop must cover. */
+export function loupeFocus(sel: Selection, spec: LoupeSpec): { p: Pt; reach: number; region: Rect } {
+  const lay = layoutNecklace(sel)
+  let p: Pt
+  let reach: number
+  if (spec.target === 'center') {
+    p = { x: lay.pendant.x + lay.pendant.w / 2, y: lay.pendant.y + lay.pendant.h / 2 }
+    reach = Math.max(lay.pendant.w, lay.pendant.h) / 2
+  } else {
+    // one station diamond and a little chain on either side of it
+    p = lay.stations[spec.station ?? 0] ?? lay.stations[0]
+    reach = 4.5 * dbtyConfig.necklace.pxPerMm / 2
+  }
+  const half = (spec.r / spec.zoom) * 1.1
+  return { p, reach, region: { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 } }
+}
+
+/**
+ * A magnifier: leader line from the piece to a circular lens showing the bust and a sharp,
+ * high-resolution crop of the jewelry. t (0–1) animates it in. k = css px per frame px.
+ */
+export function drawLoupe(
+  ctx: CanvasRenderingContext2D,
+  spec: LoupeSpec,
+  focus: { p: Pt; reach: number; region: Rect },
+  crop: HTMLCanvasElement | null,
+  bust: CanvasImageSource | null,
+  t: number,
+  k: number,
+) {
+  if (t <= 0.001) return
+  const { p, reach, region } = focus
+  const { at, r, zoom } = spec
+  const e = 1 - Math.pow(1 - t, 3)
+  const dx = at.x - p.x
+  const dy = at.y - p.y
+  const dist = Math.hypot(dx, dy) || 1
+  const ux = dx / dist
+  const uy = dy / dist
+  ctx.save()
+
+  // leader line draws out from the piece toward the lens
+  const x0 = p.x + ux * (reach + 3 / k)
+  const y0 = p.y + uy * (reach + 3 / k)
+  const x1 = at.x - ux * r
+  const y1 = at.y - uy * r
+  const lineT = Math.min(1, e * 1.4)
+  ctx.strokeStyle = `rgba(60, 48, 34, ${0.55 * e})`
+  ctx.lineWidth = 1 / k
+  ctx.beginPath()
+  ctx.moveTo(x0, y0)
+  ctx.lineTo(x0 + (x1 - x0) * lineT, y0 + (y1 - y0) * lineT)
+  ctx.stroke()
+  ctx.fillStyle = `rgba(60, 48, 34, ${0.7 * e})`
+  ctx.beginPath()
+  ctx.arc(x0, y0, 1.6 / k, 0, Math.PI * 2)
+  ctx.fill()
+
+  // the lens grows in from where the line lands
+  const lt = Math.max(0, Math.min(1, (t - 0.25) / 0.75))
+  const le = 1 - Math.pow(1 - lt, 3)
+  if (le > 0.001) {
+    const rr = r * (0.82 + 0.18 * le)
+    ctx.globalAlpha = le
+    // soft drop shadow
+    ctx.save()
+    ctx.shadowColor = 'rgba(60, 44, 28, 0.22)'
+    ctx.shadowBlur = 18 * k
+    ctx.shadowOffsetY = 6 * k
+    ctx.fillStyle = '#f4efe6'
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, rr, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, rr, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.translate(at.x, at.y)
+    ctx.scale(zoom, zoom)
+    ctx.translate(-p.x, -p.y)
+    ctx.imageSmoothingQuality = 'high'
+    if (bust) ctx.drawImage(bust, 0, 0, FW, FH)
+    if (crop) ctx.drawImage(crop, region.x, region.y, region.w, region.h)
+    ctx.restore()
+
+    // rim: hairline ink ring with a light inner edge
+    ctx.lineWidth = 1 / k
+    ctx.strokeStyle = 'rgba(255, 252, 245, 0.9)'
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, rr - 1.5 / k, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(60, 48, 34, 0.45)'
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, rr, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // label under the lens
+    ctx.font = `500 ${11 / k}px Manrope, ui-sans-serif, system-ui, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    ctx.fillStyle = 'rgba(70, 58, 44, 0.85)'
+    ctx.fillText(spec.label.toUpperCase(), at.x, at.y + rr + 8 / k)
+  }
   ctx.restore()
 }

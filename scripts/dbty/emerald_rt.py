@@ -22,17 +22,22 @@ def octagon_dirs(A, B, c):
 
 
 def build_planes(A, B, c, W):
-    """Return (N [k,3], h [k]) with interior N.p <= h. Units: mm. z=0 at girdle, +z up."""
+    """Return (N [k,3], h [k]) with interior N.p <= h. Units: mm. z=0 at girdle, +z up.
+
+    Proportions of a well-cut emerald: table ~64 % of width, 3 crown steps (shallow toward
+    the table), 6 pavilion steps getting shallower toward a short keel. The steep outer
+    pavilion steps are what fold the table into the nested "hall of mirrors" rectangles.
+    """
     nd, d0 = octagon_dirs(A, B, c)
     N, h = [], []
-    # crown tiers: (inset, height) breakpoints — angles ~42/36/30 deg
-    crown = [(0.0, 0.0), (0.06 * W, 0.06 * W * math.tan(math.radians(42)))]
-    crown.append((0.12 * W, crown[-1][1] + 0.06 * W * math.tan(math.radians(36))))
-    crown.append((0.175 * W, crown[-1][1] + 0.055 * W * math.tan(math.radians(30))))
-    # pavilion tiers going down — angles ~52/46/40 deg, keel near the centre line
-    pav = [(0.0, 0.0), (0.12 * W, -0.12 * W * math.tan(math.radians(52)))]
-    pav.append((0.26 * W, pav[-1][1] - 0.14 * W * math.tan(math.radians(46))))
-    pav.append((0.485 * W, pav[-1][1] - 0.225 * W * math.tan(math.radians(40))))
+    crown = [(0.0, 0.0)]
+    for inset, ang in ((0.055, 44), (0.11, 36), (0.18, 27)):
+        d_prev, z_prev = crown[-1]
+        crown.append((inset * W, z_prev + (inset * W - d_prev) * math.tan(math.radians(ang))))
+    pav = [(0.0, 0.0)]
+    for inset, ang in ((0.07, 62), (0.14, 57), (0.22, 52), (0.30, 47), (0.39, 42), (0.48, 38)):
+        d_prev, z_prev = pav[-1]
+        pav.append((inset * W, z_prev - (inset * W - d_prev) * math.tan(math.radians(ang))))
     for tiers in (crown, pav):
         for (d_a, z_a), (d_b, z_b) in zip(tiers[:-1], tiers[1:]):
             m = (d_b - d_a) / (z_b - z_a)  # d(inset)/dz
@@ -49,35 +54,39 @@ def build_planes(A, B, c, W):
     return N / norm[:, None], h / norm, z_table, pav[-1][1]
 
 
+def _soft(v, e0, e1, soft=0.035):
+    """1 inside [e0, e1], smooth falloff over `soft` (radians)."""
+    return np.clip((v - e0) / soft + 0.5, 0, 1) * np.clip((e1 - v) / soft + 0.5, 0, 1)
+
+
 def env(d):
-    """Studio environment radiance for unit directions d [...,3] (+z = toward camera)."""
+    """Studio environment radiance for unit directions d [...,3] (+z = toward camera).
+
+    Matched to a real emerald-cut photo: high key (white and pale grey steps), large
+    hard-edged softboxes, and only a small dark camera zone, so the step edges read as
+    crisp thin dark lines rather than black bands.
+    """
     x, y, z = d[..., 0], d[..., 1], d[..., 2]
     up = z > 0
-
-    def lobe(v, width):
-        v = np.array(v, float)
-        v /= np.linalg.norm(v)
-        cos = x * v[0] + y * v[1] + z * v[2]
-        return np.exp((cos - 1) / width)
-
-    # big softbox upper-left, smaller one right, rim strip lower-left, dark camera overhead
-    sky = (0.22
-           + 1.25 * lobe((-0.55, -0.45, 0.70), 0.10)
-           + 0.85 * lobe((0.75, -0.10, 0.65), 0.07)
-           + 0.55 * lobe((-0.2, 0.8, 0.55), 0.05)
-           + 0.25 * np.clip(z, 0, 1))
-    # thin bright strip lights → sharp step-edge flashes
-    sky = sky + 0.6 * np.exp(-((x + 0.1) / 0.06) ** 2) * (z > 0.3)
-    cam = np.clip((z - 0.965) / 0.02, 0, 1)
-    sky = sky * (1 - 0.88 * cam)
-    # below: gold bezel wall near horizontal, warm linen / gallery opening further down
-    horiz = np.clip(1 - (-z) / 0.45, 0, 1)
-    below_l = 0.55 * (1 - horiz)
-    gold = 0.75 * horiz
+    theta = np.arccos(np.clip(z, -1, 1))          # 0 = straight back at the camera
+    phi = np.arctan2(y, x)
+    r = np.radians
+    sky = 0.42 + 0.25 * np.clip(z, 0, 1) ** 2
+    # two big rectangular softboxes left / right, a top strip, a small kicker
+    sky = sky + 1.7 * _soft(theta, r(14), r(58)) * _soft(phi, r(140), r(222))
+    sky = sky + 1.5 * _soft(theta, r(14), r(58)) * _soft(phi, r(-40), r(38))
+    sky = sky + 1.2 * _soft(theta, r(20), r(70)) * _soft(phi, r(-125), r(-55))
+    sky = sky + 0.9 * _soft(theta, r(64), r(80)) * _soft(phi, r(60), r(120))
+    # the camera and the photographer's dark surround right above the stone
+    sky = sky * (1 - 0.5 * np.clip((r(6) - theta) / r(2), 0, 1))
+    # below: warm gold bezel wall near the horizon, dark gallery further down
+    horiz = np.clip(1 - (-z) / 0.4, 0, 1)
+    gold = 0.55 * horiz
+    below_l = 0.5 * (1 - horiz)  # linen seen through the open gallery
     out = np.zeros(d.shape, float)
-    out[..., 0] = np.where(up, sky * 1.00, below_l * 0.92 + gold * 0.95)
-    out[..., 1] = np.where(up, sky * 0.99, below_l * 0.86 + gold * 0.74)
-    out[..., 2] = np.where(up, sky * 0.97, below_l * 0.78 + gold * 0.40)
+    out[..., 0] = np.where(up, sky * 1.00, below_l + gold * 0.98)
+    out[..., 1] = np.where(up, sky * 1.00, below_l * 0.95 + gold * 0.76)
+    out[..., 2] = np.where(up, sky * 1.00, below_l * 0.86 + gold * 0.42)
     return out
 
 
@@ -119,6 +128,7 @@ def trace_channel(px, py, N, h, ior, ch, tilt, bounces=9):
     dt /= np.linalg.norm(dt, axis=1, keepdims=True)
     thr = np.where(hit, 1 - R, 0.0)
     d = dt
+    ids = [k_enter.copy()]
     for _ in range(bounces):
         Nd = d @ N.T
         No = p @ N.T
@@ -126,6 +136,8 @@ def trace_channel(px, py, N, h, ior, ch, tilt, bounces=9):
             t = (h[None, :] - No) / Nd
         t = np.where((Nd > 1e-9) & (t > 1e-6), t, np.inf)
         k = t.argmin(1)
+        if len(ids) < 3:
+            ids.append(k.copy())
         tt = t[np.arange(n), k]
         ok = np.isfinite(tt) & (thr > 1e-3)
         tt = np.where(ok, tt, 0)
@@ -142,25 +154,37 @@ def trace_channel(px, py, N, h, ior, ch, tilt, bounces=9):
         thr *= 0.97
     # remaining energy: treat as dim
     col += thr * 0.3
+    trace_channel.ids = ids[0] * 10000 + ids[1] * 100 + ids[2]
     return col
 
 
 def render(A, B, c, W, px, py, tilt=(0.045, -0.03, -1.0)):
+    """Returns (rgb, ids): ids is a per-ray facet-path id (green channel) — where it
+    changes between neighbouring pixels there is a facet edge."""
     N, h, _, _ = build_planes(A, B, c, W)
     tilt = np.array(tilt, float)
     tilt /= np.linalg.norm(tilt)
     iors = (2.407, 2.419, 2.451)
-    rgb = np.stack([trace_channel(px, py, N, h, iors[ch], ch, tilt) for ch in range(3)], -1)
-    # filmic tone map to the photo's range
-    rgb = 1 - np.exp(-2.7 * rgb)
-    return np.clip(rgb, 0, 1) ** (1 / 1.15)
+    chans = []
+    ids = None
+    for ch in range(3):
+        chans.append(trace_channel(px, py, N, h, iors[ch], ch, tilt))
+        if ch == 1:
+            ids = trace_channel.ids
+    rgb = np.stack(chans, -1)
+    render.ids = ids
+    # filmic tone map: deep blacks, bright but not clipped flashes, a hint of cool white
+    rgb = 1 - np.exp(-2.5 * rgb)
+    rgb = np.clip(rgb, 0, 1) ** 1.05
+    rgb = rgb * np.array([0.985, 0.995, 1.0]) + 0.012
+    return np.clip(rgb, 0, 1)
 
 
 if __name__ == '__main__':
     from PIL import Image
     L, W = 10.0, 7.4
     A, B = W / 2, L / 2
-    c = 0.22 * (W / 2 + 0.6)
+    c = 0.2 * W / 2
     res = 60  # px per mm
     xs = np.arange(-A, A, 1 / res) + 0.5 / res
     ys = np.arange(-B, B, 1 / res) + 0.5 / res

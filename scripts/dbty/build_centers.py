@@ -76,7 +76,7 @@ def outline(shape, L, W, n=2048):
         Y = np.sign(np.sin(t)) * (np.sqrt(np.maximum(R * R - X * X, 0)) - d)
         x, y = Y * a, X * a
     elif shape == 'emerald':
-        c = 0.22 * b                  # cut-corner size
+        c = 0.2 * b                   # cut-corner size
         pts = [(-b + c, -a), (b - c, -a), (b, -a + c), (b, a - c), (b - c, a), (-b + c, a), (-b, a - c), (-b, -a + c)]
         pts.append(pts[0])
         xs, ys = [], []
@@ -106,6 +106,8 @@ def build(shape, orient, src, dims=None, rim_mm=RIM_MM, name=None):
     x, y = outline(shape, L + 2 * rim_mm, W + 2 * rim_mm)
     if orient == 'ew':
         x, y = y, -x                   # rotate -90deg: tip/long axis -> horizontal (pear tip right)
+    elif shape == 'pear':
+        y = -y                         # north-south pear is worn tip up, round end down
     k = PX_PER_MM * SS
     x, y = x * k, y * k
     Rfn = polar_radius_fn(x, y)
@@ -132,10 +134,23 @@ def build(shape, orient, src, dims=None, rim_mm=RIM_MM, name=None):
     if shape == 'emerald':
         # stone girdle = bezel outline inset by the rim (mm, sprite axes, y down)
         A, B = (W / 2, L / 2) if orient == 'ns' else (L / 2, W / 2)
-        c_out = 0.22 * (W / 2 + rim_mm)
-        c_stone = c_out - rim_mm * (2 - math.sqrt(2))
+        c_out = 0.2 * (W / 2 + rim_mm)
+        # the girdle tucks a little under the rim so no gap shows at the cut corners
+        tuck = 0.12
+        A, B = A + tuck, B + tuck
+        c_stone = c_out - rim_mm * (2 - math.sqrt(2)) - 0.25
         m = r <= inner - 0.5
         rgb = emerald_rt.render(A, B, c_stone, W, (dx[m] / k).astype(float), (dy[m] / k).astype(float))
+        # crisp thin dark lines along facet edges (as in a real emerald photo): wherever the
+        # facet path of neighbouring rays changes
+        idimg = np.full(r.shape, -1, np.int64)
+        idimg[m] = emerald_rt.render.ids
+        edge = np.zeros(r.shape, np.float32)
+        for ax in (0, 1):
+            for sh in (1, -1):
+                edge = np.maximum(edge, (np.roll(idimg, sh, ax) != idimg).astype(np.float32))
+        edge = cv2.GaussianBlur(edge, (0, 0), 0.6 * SS)
+        rgb = rgb * (1 - 0.3 * np.clip(edge[m], 0, 1))[:, None]
         stone = (rgb * 255).astype(np.float32)
         out_f = out[..., :3].astype(np.float32)
         out_f[m] = stone[:, ::-1]  # RGB -> BGR
