@@ -62,8 +62,19 @@ export function Gallery({ active }: GalleryProps) {
       setIndex((current) => (current === best ? current : best))
     }
 
+    // A trackpad swipe is rarely perfectly horizontal. Any gesture with a real sideways
+    // component belongs to the carousel: stop it before the page's smooth-scroll (Lenis, on
+    // window) sees it, or Lenis cancels the event and the swipe jams — worst when going back.
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > 1 && Math.abs(e.deltaX) >= Math.abs(e.deltaY) * 0.5) e.stopPropagation()
+    }
+
     scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => scroller.removeEventListener('scroll', onScroll)
+    scroller.addEventListener('wheel', onWheel, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', onWheel)
+    }
   }, [pieces.length])
 
   const current = pieces[Math.min(index, Math.max(pieces.length - 1, 0))]
@@ -179,7 +190,7 @@ export function Gallery({ active }: GalleryProps) {
           <div
             ref={scrollerRef}
             data-lenis-prevent-horizontal
-            className="flex cursor-grab snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-[var(--page)] pb-4 active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex cursor-grab gap-5 pointer-coarse:snap-x pointer-coarse:snap-mandatory overflow-x-auto overscroll-x-contain px-[var(--page)] pb-4 active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
