@@ -31,19 +31,24 @@ export type StudShape = {
 
 /**
  * Every tunable for the stud try-on lives here.
- * Ear-photo coordinates are pixels on public/images/tryon/ear.jpg (900 × 1200).
+ * Ear-photo coordinates are pixels on public/images/tryon/ear.jpg (1000 × 1000) — the
+ * reference photo with its own stud removed (scripts/studs/clean_ear.py).
  * Turn on the dev "Debug anchors" toggle to see the anchor, post and stone box.
  */
 export const studTryOnConfig = {
   ear: {
     src: 'images/tryon/ear.jpg',
-    width: 900,
-    height: 1200,
-    /** Centre of the piercing hole (measured: px 452, 731). Normalized so it works at any size. */
-    piercing: { x: 0.5022, y: 0.6092 },
-    /** Calibration: helix top (y≈87) to lobe bottom (y≈782) on ear.jpg ≈ an average 60 mm ear. */
-    earHeightPx: 695,
-    earHeightMm: 60,
+    width: 1000,
+    height: 1000,
+    /** Where the photographed stud's post was (px 418.6, 614.6). Normalized so it works at any size. */
+    piercing: { x: 0.4186, y: 0.6146 },
+    /**
+     * Calibration from the photographed stud: a 2.5 ct round (8.69 mm) measuring 77.2 px
+     * → 8.89 px/mm (helix top y≈100 to lobe bottom y≈660 = 560 px ≈ 63 mm ear).
+     * Must match EAR_PX_PER_MM in scripts/studs/build_studs.py.
+     */
+    earHeightPx: 560,
+    earHeightMm: 63.0,
   },
 
   /**
@@ -56,32 +61,34 @@ export const studTryOnConfig = {
   /** Pear direction on the ear. Both are pre-rendered with consistent lighting. */
   pearPoint: 'up' as 'up' | 'down',
 
-  /** The lobe faces the camera with a small yaw; sit the stud on that plane. */
-  perspective: { rotateDeg: -2, scaleX: 0.96 },
-
-  /** Soft contact shadow on the skin — light comes from the upper left, so it falls down-right. */
-  contactShadow: { color: 'rgba(58, 26, 16, 0.42)', blurMm: 0.55, offsetMm: { x: 0.22, y: 0.32 } },
-
-  /** Tight occlusion right where the prongs and setting meet the skin. */
-  ambientOcclusion: { color: 'rgba(52, 22, 14, 0.5)', blurMm: 0.14, offsetMm: { x: 0.05, y: 0.08 } },
+  /** The lobe faces the camera almost square-on (the photographed stud is barely foreshortened). */
+  perspective: { rotateDeg: 0, scaleX: 0.985 },
 
   /**
-   * Match the photo (warm, low-key; brightest skin luma ≈ 127): applied to the stud only,
-   * as cheap fills (no pixel readback). amount 0 = off.
+   * Soft contact shadow on the skin. The photo is lit from the front-left, so the stud's
+   * shadow falls down-right; it is what makes the stud stand off the lobe (3D).
+   */
+  contactShadow: { color: 'rgba(92, 40, 28, 0.38)', blurMm: 0.7, offsetMm: { x: 0.35, y: 0.5 } },
+
+  /** Tight occlusion right where the prongs and setting meet the skin. */
+  ambientOcclusion: { color: 'rgba(80, 34, 24, 0.45)', blurMm: 0.18, offsetMm: { x: 0.08, y: 0.12 } },
+
+  /**
+   * Extra grading on the stud (cheap fills, no pixel readback). The stones are already
+   * matched to the photographed diamond at build time, so this is nearly off. 0 = off.
    */
   colorMatch: {
-    /** warm the stone/metal toward the photo's colour temperature */
-    warm: { color: 'rgb(214, 160, 120)', amount: 0.07 },
-    /** pull highlights/contrast toward a mid tone so the stone isn't brighter than the skin */
-    flatten: { color: 'rgb(120, 96, 86)', amount: 0.05 },
+    /** a breath of the skin's warmth reflected into the metal and stone */
+    warm: { color: 'rgb(222, 170, 140)', amount: 0.03 },
+    flatten: { color: 'rgb(120, 96, 86)', amount: 0 },
   },
 
   /** The photo is soft and grainy; the stud must not be crisper than it. */
   softness: {
-    /** css px; uses canvas filter where supported (skipped elsewhere) */
-    blurPx: 0.35,
+    /** css px; uses canvas filter where supported (skipped elsewhere). Sprites are pre-softened. */
+    blurPx: 0.2,
     /** monochrome grain on the stud only (0–1), fixed tile so it never shimmers */
-    grain: 0.07,
+    grain: 0.05,
   },
 
   metals: [

@@ -1,8 +1,13 @@
 """Generate photographic stud sprites for the stud try-on.
 
-Every stone is ray-traced from real cut geometry (gemrt.py) in one consistent studio light,
-then set in polished prongs (yellow + white gold) shaded by the same environment. Output is
-fully opaque inside the stone/metal with only an anti-aliased edge.
+Round is the REAL stud from the reference ear photo (cut out by clean_ear.py), so it is a
+photograph. Every other shape is ray-traced from real cut geometry (gemrt.py), then its
+brightness distribution and white balance are matched to that photographed diamond and it
+is softened to the photo's sharpness — so every shape looks shot in the same light, on the
+same ear. Prongs are polished yellow / white gold. Output is opaque inside the piece with
+only an anti-aliased edge.
+
+Run clean_ear.py first.
 
 Run from the repo root:
   python3 -I scripts/studs/build_studs.py
@@ -28,6 +33,46 @@ OUT = os.path.join(ROOT, 'public/images/tryon/studs')
 TS_OUT = os.path.join(ROOT, 'src/data/studSprites.generated.ts')
 
 PX_PER_MM = 48  # sprite resolution at 1 ct
+
+# The reference photo: its stud is a 2.5 ct round (8.69 mm) and measures 77.2 px across.
+PHOTO_STUD = os.path.join(ROOT, 'public/images/tryon/studs/round-photo.png')
+PHOTO_CT = 2.5
+PHOTO_STONE_R = 38.6
+PHOTO_POST = (52.6, 52.6)
+EAR_PX_PER_MM = 2 * PHOTO_STONE_R / (6.4 * PHOTO_CT ** (1 / 3))   # ≈ 8.89, mirrors studTryOn.ts
+# photo sharpness: the ear is shown at ~EAR_PX_PER_MM, so blur the 48 px/mm render to match
+PHOTO_BLUR_PX = 0.55 * PX_PER_MM / EAR_PX_PER_MM
+
+
+def load_reference():
+    """Luma quantiles + white balance of the photographed diamond (RGB 0..1)."""
+    img = cv2.imread(PHOTO_STUD, cv2.IMREAD_UNCHANGED)
+    if img is None:
+        raise SystemExit('run scripts/studs/clean_ear.py first (round-photo.png missing)')
+    rgb = img[..., [2, 1, 0]].astype(np.float64) / 255
+    yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]
+    inner = np.hypot(xx - PHOTO_POST[0], yy - PHOTO_POST[1]) < PHOTO_STONE_R - 3
+    px = rgb[inner]
+    Y = px @ np.array([0.299, 0.587, 0.114])
+    q = np.quantile(Y, np.linspace(0, 1, 257))
+    tint = (px / np.maximum(Y[:, None], 1e-3)).mean(0)
+    return q, tint
+
+
+REF_Q, REF_TINT = load_reference()
+
+
+def match_photo(col):
+    """Map ray-traced stone colours onto the photographed diamond's tonal range."""
+    Y = col @ np.array([0.299, 0.587, 0.114])
+    order = np.argsort(Y, kind='stable')
+    rank = np.empty_like(Y)
+    rank[order] = np.linspace(0, 1, Y.size)
+    Ym = np.interp(rank, np.linspace(0, 1, REF_Q.size), REF_Q)
+    chroma = col / np.maximum(Y[:, None], 1e-3)
+    # keep a little of the traced dispersion, take the photo's white balance
+    c = REF_TINT[None, :] * (1 + 0.35 * (chroma - 1))
+    return np.clip(Ym[:, None] * c, 0, 1)
 SS = 2          # supersampling
 PAD_MM = 0.9
 
@@ -178,18 +223,28 @@ def render_piece(stones, metal, ss_px_per_mm):
     gx, gy = np.meshgrid((np.arange(w) + 0.5) / k + x0, (np.arange(hgt) + 0.5) / k + y0)
     rgb = np.zeros((hgt, w, 3))
     alpha = np.zeros((hgt, w))
+    stone_mask = np.zeros((hgt, w), bool)
     for (wx, wy, Nr, hr, _) in items:
         m = gemrt.inside_outline(gx, gy, wx, wy)
         if m.any():
-            col = gemrt.tone(gemrt.trace(Nr, hr, gx[m], gy[m]))
+            col = match_photo(gemrt.tone(gemrt.trace(Nr, hr, gx[m], gy[m])))
             rgb[m] = col
             alpha[m] = 1
+            stone_mask |= m
     for (_, _, _, _, wcaps) in items:
         mask, nx, ny, nz = gemrt.capsules_field(gx, gy, wcaps)
         if mask.any():
             col = gemrt.tone(gemrt.shade_metal(nx[mask], ny[mask], nz[mask], metal))
             rgb[mask] = col
             alpha[mask] = 1
+    # the photo is soft: blur the stone interior to its sharpness (edges stay crisp via alpha)
+    if PHOTO_BLUR_PX > 0:
+        # normalised blur: only stone pixels contribute, so the edge doesn't pull in black
+        sm = stone_mask.astype(np.float32)
+        num = cv2.GaussianBlur((rgb * sm[..., None]).astype(np.float32), (0, 0), PHOTO_BLUR_PX * SS)
+        den = cv2.GaussianBlur(sm, (0, 0), PHOTO_BLUR_PX * SS)
+        blurred = num / np.maximum(den, 1e-4)[..., None]
+        rgb = np.where(stone_mask[..., None], blurred, rgb)
     rgba = np.dstack([rgb * alpha[..., None], alpha]).astype(np.float32)
     # premultiplied downsample → straight alpha
     small = cv2.resize(rgba, (w // SS, hgt // SS), interpolation=cv2.INTER_AREA)
@@ -228,6 +283,32 @@ def main():
         dict(shape='pear', L=pL, W=pW, rot=-28, flip=False, cx=1.95, cy=2.35),
     ]))
     meta = {}
+    # Round: the photographed stud itself (white gold in the photo); yellow gold recolours
+    # the claws only.
+    photo = cv2.imread(PHOTO_STUD, cv2.IMREAD_UNCHANGED)
+    cv2.imwrite(os.path.join(OUT, 'round-wg.png'), photo)
+    yy, xx = np.mgrid[0:photo.shape[0], 0:photo.shape[1]]
+    # the four claws only (measured tip directions), not the whole girdle ring
+    ang = np.degrees(np.arctan2(yy - PHOTO_POST[1], xx - PHOTO_POST[0]))
+    claw_dirs = [np.degrees(np.arctan2(ty, tx)) for tx, ty in ((-24.9, -29.6), (33.9, -27.1), (-32.4, 30.4), (28.9, 34.2))]
+    near = np.zeros(ang.shape, bool)
+    for d in claw_dirs:
+        near |= np.abs((ang - d + 180) % 360 - 180) < 9
+    claws = near & (np.hypot(xx - PHOTO_POST[0], yy - PHOTO_POST[1]) > PHOTO_STONE_R - 3) & (photo[..., 3] > 0)
+    f = photo[..., :3].astype(np.float64)
+    Y = f @ np.array([0.114, 0.587, 0.299])
+    gold_bgr = np.array([0.42, 0.80, 1.0])
+    gold = np.clip(Y[..., None] * gold_bgr * 1.12, 0, 255)
+    yg = photo.copy()
+    yg[..., :3] = np.where(claws[..., None], gold, f).astype(np.uint8)
+    cv2.imwrite(os.path.join(OUT, 'round-yg.png'), yg)
+    meta['round'] = {
+        'w': photo.shape[1], 'h': photo.shape[0],
+        'post': {'x': PHOTO_POST[0], 'y': PHOTO_POST[1]},
+        # sprite px per mm at 1 ct (the sprite itself is the 2.5 ct photo)
+        'pxPerMm': round(EAR_PX_PER_MM * PHOTO_CT ** (1 / 3), 4),
+    }
+    jobs = [j for j in jobs if j[0] != 'round']
     for name, stones in jobs:
         for metal in ('yg', 'wg'):
             rgba, origin = render_piece(stones, metal, ss_k)

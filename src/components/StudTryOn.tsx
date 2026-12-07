@@ -166,7 +166,7 @@ function prepareStud(sprite: HTMLImageElement, meta: ReturnType<typeof studSprit
 
 export function StudTryOn() {
   const [shapeId, setShapeId] = useState<StudShapeId>('round')
-  const [carat, setCarat] = useState<CaratOption>(1)
+  const [carat, setCarat] = useState<CaratOption>(2.5) // the photographed stud
   const [metal, setMetal] = useState<StudMetalId>('yg')
   const [debug, setDebug] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)

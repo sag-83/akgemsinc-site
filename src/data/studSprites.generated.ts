@@ -2,13 +2,13 @@
 // Sprites are drawn at 1 ct per stone; post = where the post exits (stone centre).
 export const studSprites = {
   "round": {
-    "w": 394,
-    "h": 394,
+    "w": 104,
+    "h": 104,
     "post": {
-      "x": 196.8,
-      "y": 196.8
+      "x": 52.6,
+      "y": 52.6
     },
-    "pxPerMm": 48
+    "pxPerMm": 12.0625
   },
   "princess": {
     "w": 351,
