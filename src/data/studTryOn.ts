@@ -1,4 +1,4 @@
-import { studSprites } from './studSprites.generated'
+import { studPhotoMm, studSprites } from './studSprites.generated'
 
 export type StudShapeId =
   | 'round'
@@ -23,7 +23,7 @@ export type StudShape = {
   label: string
   /**
    * Face-up length × width (mm) at 1.00 ct per stone, long axis vertical.
-   * Must match SIZES in scripts/studs/build_studs.py (the sprites are drawn at these sizes).
+   * Generated with the sprites by scripts/studs/build_photo_studs.py.
    * Size scales with ∛carat. For 'toi-et-moi' the carat is split across the two stones.
    */
   mmAt1ct: { length: number; width: number }
@@ -45,7 +45,7 @@ export const studTryOnConfig = {
     /**
      * Calibration from the photographed stud: a 2.5 ct round (8.69 mm) measuring 77.2 px
      * → 8.89 px/mm (helix top y≈100 to lobe bottom y≈660 = 560 px ≈ 63 mm ear).
-     * Must match EAR_PX_PER_MM in scripts/studs/build_studs.py.
+     * Must match EAR_PX_PER_MM in scripts/studs/build_photo_studs.py.
      */
     earHeightPx: 560,
     earHeightMm: 63.0,
@@ -100,21 +100,24 @@ export const studTryOnConfig = {
   ],
 }
 
+/** Face-up size at 1 ct: the standard size's area, in each photographed stone's proportions. */
+const mm = (id: keyof typeof studPhotoMm) => ({ length: studPhotoMm[id].length, width: studPhotoMm[id].width })
+
 export const studShapes: StudShape[] = [
   { id: 'round', label: 'Round', mmAt1ct: { length: 6.4, width: 6.4 } },
-  { id: 'princess', label: 'Princess', mmAt1ct: { length: 5.5, width: 5.5 } },
-  { id: 'cushion', label: 'Cushion', mmAt1ct: { length: 5.8, width: 5.6 } },
-  { id: 'radiant', label: 'Radiant', mmAt1ct: { length: 6.5, width: 5.5 } },
-  { id: 'oval', label: 'Oval', mmAt1ct: { length: 7.7, width: 5.4 } },
-  { id: 'pear', label: 'Pear', mmAt1ct: { length: 8.5, width: 5.5 } },
-  { id: 'marquise', label: 'Marquise', mmAt1ct: { length: 10.0, width: 5.0 } },
-  { id: 'emerald', label: 'Emerald', mmAt1ct: { length: 7.0, width: 5.2 } },
-  { id: 'asscher', label: 'Asscher', mmAt1ct: { length: 5.5, width: 5.5 } },
-  { id: 'baguette', label: 'Baguette', mmAt1ct: { length: 8.0, width: 4.0 } },
-  { id: 'heart', label: 'Heart', mmAt1ct: { length: 6.5, width: 6.8 } },
-  { id: 'trillion', label: 'Trillion', mmAt1ct: { length: 6.6, width: 7.2 } },
-  // two 0.5 ct stones per 1 ct on a diagonal; overall piece measured from the sprite
-  { id: 'toi-et-moi', label: 'Pear & emerald', mmAt1ct: { length: 11.0, width: 8.9 } },
+  { id: 'princess', label: 'Princess', mmAt1ct: mm('princess') },
+  { id: 'cushion', label: 'Cushion', mmAt1ct: mm('cushion') },
+  { id: 'radiant', label: 'Radiant', mmAt1ct: mm('radiant') },
+  { id: 'oval', label: 'Oval', mmAt1ct: mm('oval') },
+  { id: 'pear', label: 'Pear', mmAt1ct: mm('pear') },
+  { id: 'marquise', label: 'Marquise', mmAt1ct: mm('marquise') },
+  { id: 'emerald', label: 'Emerald', mmAt1ct: mm('emerald') },
+  { id: 'asscher', label: 'Asscher', mmAt1ct: mm('asscher') },
+  { id: 'baguette', label: 'Baguette', mmAt1ct: mm('baguette') },
+  { id: 'heart', label: 'Heart', mmAt1ct: mm('heart') },
+  { id: 'trillion', label: 'Trillion', mmAt1ct: mm('trillion') },
+  // two 0.5 ct stones per 1 ct (pear & emerald); overall piece measured from the photo
+  { id: 'toi-et-moi', label: 'Pear & emerald', mmAt1ct: mm('toi-et-moi') },
 ]
 
 export const caratOptions = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] as const
