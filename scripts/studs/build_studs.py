@@ -231,8 +231,10 @@ def render_piece(stones, metal, ss_px_per_mm):
             rgb[m] = col
             alpha[m] = 1
             stone_mask |= m
+    metal_mask = np.zeros((hgt, w), bool)
     for (_, _, _, _, wcaps) in items:
         mask, nx, ny, nz = gemrt.capsules_field(gx, gy, wcaps)
+        metal_mask |= mask
         if mask.any():
             col = gemrt.tone(gemrt.shade_metal(nx[mask], ny[mask], nz[mask], metal))
             rgb[mask] = col
@@ -240,6 +242,7 @@ def render_piece(stones, metal, ss_px_per_mm):
     # the photo is soft: blur the stone interior to its sharpness (edges stay crisp via alpha)
     if PHOTO_BLUR_PX > 0:
         # normalised blur: only stone pixels contribute, so the edge doesn't pull in black
+        stone_mask = stone_mask & ~metal_mask  # prongs over the stone stay crisp metal
         sm = stone_mask.astype(np.float32)
         num = cv2.GaussianBlur((rgb * sm[..., None]).astype(np.float32), (0, 0), PHOTO_BLUR_PX * SS)
         den = cv2.GaussianBlur(sm, (0, 0), PHOTO_BLUR_PX * SS)
@@ -294,7 +297,12 @@ def main():
     near = np.zeros(ang.shape, bool)
     for d in claw_dirs:
         near |= np.abs((ang - d + 180) % 360 - 180) < 9
-    claws = near & (np.hypot(xx - PHOTO_POST[0], yy - PHOTO_POST[1]) > PHOTO_STONE_R - 3) & (photo[..., 3] > 0)
+    rr = np.hypot(xx - PHOTO_POST[0], yy - PHOTO_POST[1])
+    # outside the girdle the wedge is all claw; over the stone, only the claw's narrow core
+    core = np.zeros(ang.shape, bool)
+    for d in claw_dirs:
+        core |= np.abs((ang - d + 180) % 360 - 180) < 4.5
+    claws = ((near & (rr > PHOTO_STONE_R + 0.5)) | (core & (rr > PHOTO_STONE_R - 3))) & (photo[..., 3] > 0)
     f = photo[..., :3].astype(np.float64)
     Y = f @ np.array([0.114, 0.587, 0.299])
     gold_bgr = np.array([0.42, 0.80, 1.0])

@@ -66,7 +66,17 @@ export function Gallery({ active }: GalleryProps) {
     // component belongs to the carousel: stop it before the page's smooth-scroll (Lenis, on
     // window) sees it, or Lenis cancels the event and the swipe jams — worst when going back.
     const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) > 1 && Math.abs(e.deltaX) >= Math.abs(e.deltaY) * 0.5) e.stopPropagation()
+      const ax = Math.abs(e.deltaX)
+      const ay = Math.abs(e.deltaY)
+      if (ax <= 1) return
+      if (ax >= ay) {
+        // mostly sideways: the browser scrolls the carousel natively (keeps its momentum)
+        e.stopPropagation()
+      } else if (e.deltaMode === 0 && document.documentElement.classList.contains('lenis') && !document.documentElement.classList.contains('lenis-stopped')) {
+        // mostly vertical but drifting sideways: Lenis keeps the page scroll smooth (and
+        // cancels the native event), so move the carousel by the sideways part ourselves
+        scroller.scrollLeft += e.deltaX
+      }
     }
 
     scroller.addEventListener('scroll', onScroll, { passive: true })

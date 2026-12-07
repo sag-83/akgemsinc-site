@@ -61,8 +61,11 @@ export const studTryOnConfig = {
   /** Pear direction on the ear. Both are pre-rendered with consistent lighting. */
   pearPoint: 'up' as 'up' | 'down',
 
-  /** The lobe faces the camera almost square-on (the photographed stud is barely foreshortened). */
-  perspective: { rotateDeg: 0, scaleX: 0.985 },
+  /**
+   * The lobe faces the camera square-on (the photographed stud is round, not foreshortened).
+   * Round is the photo itself, so any value here also squeezes the real stud.
+   */
+  perspective: { rotateDeg: 0, scaleX: 1 },
 
   /**
    * Soft contact shadow on the skin. The photo is lit from the front-left, so the stud's

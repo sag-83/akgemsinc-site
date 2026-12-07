@@ -155,7 +155,8 @@ export function DiamondsByTheYard() {
     bump: { t: 0 },
     /** loupes animate in after the lock (0–1) */
     loupe: { t: 0 },
-    loupeCrops: [] as (HTMLCanvasElement | null)[],
+    /** each crop keeps the focus it was rendered for, so a lens never shows a stale stone off-centre */
+    loupeCrops: [] as { canvas: HTMLCanvasElement; focus: ReturnType<typeof loupeFocus> }[],
     /** scratch canvas: neighbouring frames are crossfaded here before going on the stage */
     blend: null as HTMLCanvasElement | null,
     view: null as View | null,
@@ -260,13 +261,16 @@ export function DiamondsByTheYard() {
       if (st.glint.t > 0 && st.glint.t < 1) drawGlint(ctx, st.sel, st.glint.t)
     }
 
-    // loupes: magnified center stone and one station (hidden while tap-zoomed)
-    const lt = st.loupe.t * (1 - st.zoom.t)
-    if (lt > 0.001 && ph.jewel > 0.99) {
+    // loupes: magnified center stone and one station (hidden while tap-zoomed). They fade
+    // with the necklace, so scrolling back up dissolves them instead of cutting them off.
+    const lt = st.loupe.t * (1 - st.zoom.t) * clamp01((ph.jewel - 0.55) / 0.45)
+    if (lt > 0.001 && st.loupeCrops.length) {
       const specs = (env.mobile ? dbtyConfig.loupes.mobile : dbtyConfig.loupes.desktop) as LoupeSpec[]
       specs.forEach((spec, i) => {
+        const crop = st.loupeCrops[i]
+        if (!crop) return
         const stagger = Math.min(1, Math.max(0, lt * 1.35 - i * 0.35))
-        drawLoupe(ctx, spec, loupeFocus(st.sel, spec), st.loupeCrops[i] ?? null, st.frames[n - 1], stagger, k)
+        drawLoupe(ctx, spec, crop.focus, crop.canvas, st.frames[n - 1], stagger, k)
       })
     }
     if (st.debug && ph.jewel > 0.5) drawDebug(ctx, st.sel)
@@ -358,6 +362,7 @@ export function DiamondsByTheYard() {
       }
       if (cancelled) return
       // sharp crops for the loupes (same composite, rendered at a much higher scale)
+      let crops: typeof st.loupeCrops = []
       if (!photo) {
         const [center, station] = await Promise.all([
           loadImage(centerSrc(sel)).catch(() => null),
@@ -365,12 +370,13 @@ export function DiamondsByTheYard() {
         ])
         if (cancelled) return
         const specs = (env.mobile ? dbtyConfig.loupes.mobile : dbtyConfig.loupes.desktop) as LoupeSpec[]
-        st.loupeCrops = specs.map((spec) =>
-          buildJewelryLayer(sel, { center, station }, dbtyConfig.loupes.cropScale, loupeFocus(sel, spec).region),
-        )
-      } else {
-        st.loupeCrops = []
+        crops = specs.map((spec) => {
+          const focus = loupeFocus(sel, spec)
+          return { canvas: buildJewelryLayer(sel, { center, station }, dbtyConfig.loupes.cropScale, focus.region), focus }
+        })
       }
+      // swap the loupe crops together with the stage layer
+      st.loupeCrops = crops
       const hadLayer = !!st.jewelCur
       st.jewelPrev = st.jewelCur
       st.jewelCur = layer
@@ -466,12 +472,17 @@ export function DiamondsByTheYard() {
       if (st.phase.jewel < 0.3) {
         if (!st.glint.armed) {
           st.glint.armed = true
+          // stop any lock-in tween still running (the loupe one is delayed) before fading out
+          gsap.killTweensOf([st.loupe, st.glint, st.bump])
+          st.glint.t = 0
+          st.bump.t = 0
           gsap.to(st.loupe, { t: 0, duration: 0.35, ease: 'power2.out', onUpdate: () => paint() })
           lockRef.current?.removeAttribute('data-locked')
         }
       }
       if (st.glint.armed && st.phase.drop > 0.995 && st.phase.jewel > 0.99) {
         st.glint.armed = false
+        gsap.killTweensOf([st.loupe, st.glint, st.bump])
         gsap.fromTo(st.glint, { t: 0.001 }, { t: 1, duration: 1.1, ease: 'power1.inOut', onUpdate: () => paint() })
         gsap.fromTo(st.bump, { t: 0.001 }, { t: 1, duration: 0.7, ease: 'power2.out', onUpdate: () => paint() })
         gsap.fromTo(st.loupe, { t: 0 }, { t: 1, duration: 1.2, delay: 0.35, ease: 'power2.out', onUpdate: () => paint() })
@@ -498,9 +509,12 @@ export function DiamondsByTheYard() {
         // Scrolling UP never snaps — the necklace fades and the bust turns back exactly as
         // far as you scroll, so the whole sequence plays in reverse.
         snap: {
-          snapTo: (v: number, self?: { direction: number }) => {
-            if (!self || self.direction < 0) return v
-            return v > 0.03 && v < dbtyConfig.scroll.lockAt ? dbtyConfig.scroll.lockAt : v
+          // `v` is ScrollTrigger's inertia-projected end, not where you are: returning it would
+          // still glide the page on its own. "No snap" = return the current progress.
+          snapTo: (_v: number, self?: { direction: number; progress: number }) => {
+            const cur = self?.progress ?? _v
+            if (!self || self.direction < 0) return cur
+            return cur > 0.03 && cur < dbtyConfig.scroll.lockAt ? dbtyConfig.scroll.lockAt : cur
           },
           delay: 0.18,
           duration: { min: 0.4, max: 1.0 },
