@@ -90,6 +90,9 @@ export const featuredPieceIds: string[] = [
   'bracelet-multi-shape',
   'bracelet-mixed-bezel',
   'bracelet-hexagon-bangle',
+  'bracelet-baguette-deco',
+  'bracelet-butterfly',
+  'bracelet-clover-tennis',
   'earrings-pear-basket',
   'earrings-emerald-basket',
   'earrings-oval-basket',
@@ -288,6 +291,292 @@ export const catalogPieces: CatalogPiece[] = [
         src: 'images/products/hexagon-bezel-bangle/back.jpg',
         alt: 'Underside of hexagon bangle showing open gallery settings and hinge',
         label: 'Back',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-clover-tennis',
+    title: 'Clover station tennis',
+    line: 'bracelets',
+    image: 'images/products/clover-tennis-bracelet/cover.jpg',
+    alt: '14K white gold round diamond tennis bracelet with a quatrefoil clover station on cream silk',
+    blurb:
+      '14K white gold tennis line of prong-set round diamonds with a raised four-stone clover station at the center.',
+    shots: [
+      {
+        src: 'images/products/clover-tennis-bracelet/cover.jpg',
+        alt: '14K white gold round diamond tennis bracelet with a quatrefoil clover station on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/clover-tennis-bracelet/face.jpg',
+        alt: 'Close view of the four-diamond clover station in white gold prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/clover-tennis-bracelet/angle.jpg',
+        alt: 'Low angle of the white gold tennis line showing prong height',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-flower-chain',
+    title: 'Pear flower chain',
+    line: 'bracelets',
+    image: 'images/products/flower-chain-bracelet/cover.jpg',
+    alt: '14K white gold chain bracelet with pear diamond flower and marquise leaf sprigs on cream silk',
+    blurb:
+      '14K white gold cable chain with a pear-petal diamond flower at the center, flanked by marquise diamond leaf sprigs.',
+    shots: [
+      {
+        src: 'images/products/flower-chain-bracelet/cover.jpg',
+        alt: '14K white gold chain bracelet with pear diamond flower and marquise leaf sprigs on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/flower-chain-bracelet/face.jpg',
+        alt: 'Close view of the pear-petal diamond flower',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/flower-chain-bracelet/angle.jpg',
+        alt: 'Low angle of the flower and marquise sprigs on white gold chain',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-halo-round',
+    title: 'Round halo station chain',
+    line: 'bracelets',
+    image: 'images/products/halo-round-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with round diamond pavé halo center and bezel stations on cream silk',
+    blurb:
+      '14K yellow gold chain with a round center diamond in a pavé halo over a pierced filigree gallery, with bezel-set diamond stations.',
+    shots: [
+      {
+        src: 'images/products/halo-round-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with round diamond pavé halo center and bezel stations on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/halo-round-bracelet/face.jpg',
+        alt: 'Close view of the round halo center and filigree gallery',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/halo-round-bracelet/angle.jpg',
+        alt: 'Low angle showing the halo profile and bezel stations',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-marquise-bar',
+    title: 'Marquise cluster bar',
+    line: 'bracelets',
+    image: 'images/products/marquise-bar-bracelet/cover.jpg',
+    alt: '14K yellow gold bar bracelet with marquise and round diamond clusters on cream silk',
+    blurb:
+      '14K yellow gold elongated hexagonal bar set with alternating marquise and round diamond clusters on a fine chain.',
+    shots: [
+      {
+        src: 'images/products/marquise-bar-bracelet/cover.jpg',
+        alt: '14K yellow gold bar bracelet with marquise and round diamond clusters on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/marquise-bar-bracelet/face.jpg',
+        alt: 'Close view of marquise and round diamond clusters in the gold bar',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/marquise-bar-bracelet/angle.jpg',
+        alt: 'Low angle along the marquise bar showing the pointed gold end',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-butterfly',
+    title: 'Marquise butterfly chain',
+    line: 'bracelets',
+    image: 'images/products/butterfly-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with four-marquise diamond butterfly on cream silk',
+    blurb:
+      '14K yellow gold fine chain with a butterfly of four prong-set marquise diamonds around a small round center.',
+    shots: [
+      {
+        src: 'images/products/butterfly-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with four-marquise diamond butterfly on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/butterfly-bracelet/face.jpg',
+        alt: 'Close view of the four-marquise diamond butterfly',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/butterfly-bracelet/angle.jpg',
+        alt: 'Low angle of the butterfly showing marquise depth and prongs',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-pave-clover',
+    title: 'Pavé clover chain',
+    line: 'bracelets',
+    image: 'images/products/pave-clover-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with pavé diamond four-petal clover on cream silk',
+    blurb:
+      '14K yellow gold chain with a four-petal clover motif, each petal a marquise diamond framed in pavé.',
+    shots: [
+      {
+        src: 'images/products/pave-clover-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with pavé diamond four-petal clover on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/pave-clover-bracelet/face.jpg',
+        alt: 'Close view of the pavé four-petal clover',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/pave-clover-bracelet/angle.jpg',
+        alt: 'Low angle of the pavé clover showing gold edge depth',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-pear-clover',
+    title: 'Pear clover station chain',
+    line: 'bracelets',
+    image: 'images/products/pear-clover-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with pear diamond clover stations on cream silk',
+    blurb:
+      '14K yellow gold chain with five evenly spaced clover stations, each of four prong-set pear diamonds.',
+    shots: [
+      {
+        src: 'images/products/pear-clover-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with pear diamond clover stations on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/pear-clover-bracelet/face.jpg',
+        alt: 'Close view of a four-pear diamond clover station',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/pear-clover-bracelet/angle.jpg',
+        alt: 'Low angle along the chain of pear clover stations',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-baguette-deco',
+    title: 'Baguette deco chain',
+    line: 'bracelets',
+    image: 'images/products/baguette-deco-bracelet/cover.jpg',
+    alt: '14K rose gold double-chain bracelet with three art-deco baguette diamond modules on cream silk',
+    blurb:
+      '14K rose gold double chain with three art-deco modules of stepped baguette diamonds tipped with trillions.',
+    shots: [
+      {
+        src: 'images/products/baguette-deco-bracelet/cover.jpg',
+        alt: '14K rose gold double-chain bracelet with three art-deco baguette diamond modules on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/baguette-deco-bracelet/face.jpg',
+        alt: 'Close view of a rose gold baguette and trillion deco module',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/baguette-deco-bracelet/angle.jpg',
+        alt: 'Low angle of the three baguette modules on double rose gold chain',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-princess-station',
+    title: 'Princess halo station',
+    line: 'bracelets',
+    image: 'images/products/princess-station-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with on-point princess diamond halo and side stations on cream silk',
+    blurb:
+      '14K yellow gold chain with an on-point princess-cut diamond in a pavé halo, flanked by on-point princess stations.',
+    shots: [
+      {
+        src: 'images/products/princess-station-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with on-point princess diamond halo and side stations on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/princess-station-bracelet/face.jpg',
+        alt: 'Close view of the princess diamond in its pavé halo',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/princess-station-bracelet/angle.jpg',
+        alt: 'Angled view of the princess halo center and side stations',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-pave-leaf',
+    title: 'Pavé double leaf chain',
+    line: 'bracelets',
+    image: 'images/products/pave-leaf-bracelet/cover.jpg',
+    alt: '14K yellow gold chain bracelet with pavé diamond double-leaf motif on cream silk',
+    blurb:
+      '14K yellow gold chain with an intertwined double-leaf motif paved in round diamonds.',
+    shots: [
+      {
+        src: 'images/products/pave-leaf-bracelet/cover.jpg',
+        alt: '14K yellow gold chain bracelet with pavé diamond double-leaf motif on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/pave-leaf-bracelet/face.jpg',
+        alt: 'Close view of the pavé double-leaf motif',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/pave-leaf-bracelet/angle.jpg',
+        alt: 'Low angle of the double leaf showing pavé and gold edge',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-fancy-bezel',
+    title: 'Fancy shape bezel',
+    line: 'bracelets',
+    image: 'images/products/fancy-bezel-bracelet/cover.jpg',
+    alt: '14K yellow gold bezel bracelet with round, pear, princess, heart, emerald and oval diamonds on cream silk',
+    blurb:
+      '14K yellow gold bezel line mixing round, pear, princess, heart, emerald and oval diamonds in polished bezels.',
+    shots: [
+      {
+        src: 'images/products/fancy-bezel-bracelet/cover.jpg',
+        alt: '14K yellow gold bezel bracelet with round, pear, princess, heart, emerald and oval diamonds on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/fancy-bezel-bracelet/face.jpg',
+        alt: 'Close view of mixed fancy-shape diamonds in yellow gold bezels',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/fancy-bezel-bracelet/angle.jpg',
+        alt: 'Angled view of the fancy-shape bezel line',
+        label: 'Angle',
       },
     ],
   },
