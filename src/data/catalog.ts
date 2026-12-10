@@ -93,6 +93,8 @@ export const featuredPieceIds: string[] = [
   'bracelet-baguette-deco',
   'bracelet-butterfly',
   'bracelet-clover-tennis',
+  'pendant-kite-cross-white',
+  'pendant-kite-cross-yellow',
   'earrings-pear-basket',
   'earrings-emerald-basket',
   'earrings-oval-basket',
@@ -982,6 +984,58 @@ export const catalogPieces: CatalogPiece[] = [
         src: 'images/pendant.jpg',
         alt: 'Diamond pendant necklace on beige linen',
         label: 'Overview',
+      },
+    ],
+  },
+  {
+    id: 'pendant-kite-cross-white',
+    title: 'Kite diamond cross, white gold',
+    line: 'pendants',
+    image: 'images/products/kite-cross-white/cover.jpg',
+    alt: '14K white gold cross pendant of four tapered kite-cut diamonds on cream silk',
+    blurb:
+      '14K white gold cross set with four elongated tapered kite-cut diamonds and a small center diamond, held by V-claw prongs on a fine cable chain.',
+    shots: [
+      {
+        src: 'images/products/kite-cross-white/cover.jpg',
+        alt: 'White gold kite diamond cross pendant on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/kite-cross-white/face.jpg',
+        alt: 'Close view of the tapered step-cut diamonds and V-claw prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/kite-cross-white/angle.jpg',
+        alt: 'Low angle of the cross showing diamond depth and open gallery',
+        label: 'Angle',
+      },
+    ],
+  },
+  {
+    id: 'pendant-kite-cross-yellow',
+    title: 'Kite diamond cross, yellow gold',
+    line: 'pendants',
+    image: 'images/products/kite-cross-yellow/cover.jpg',
+    alt: '14K yellow gold cross pendant of four tapered kite-cut diamonds on cream silk',
+    blurb:
+      '14K yellow gold cross set with four elongated tapered kite-cut diamonds and a small center diamond, held by V-claw prongs on a fine cable chain.',
+    shots: [
+      {
+        src: 'images/products/kite-cross-yellow/cover.jpg',
+        alt: 'Yellow gold kite diamond cross pendant on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/kite-cross-yellow/face.jpg',
+        alt: 'Close view of the tapered step-cut diamonds and V-claw prongs',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/kite-cross-yellow/angle.jpg',
+        alt: 'Low angle of the cross showing diamond depth and open gallery',
+        label: 'Angle',
       },
     ],
   },
