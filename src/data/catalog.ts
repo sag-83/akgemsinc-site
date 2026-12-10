@@ -89,6 +89,7 @@ export const featuredPieceIds: string[] = [
   'bracelet-pear',
   'bracelet-multi-shape',
   'bracelet-mixed-bezel',
+  'bracelet-hexagon-bangle',
   'earrings-pear-basket',
   'earrings-emerald-basket',
   'earrings-oval-basket',
@@ -256,6 +257,37 @@ export const catalogPieces: CatalogPiece[] = [
         src: 'images/products/mixed-bezel-bracelet/clasp.jpg',
         alt: 'Box clasp on yellow gold mixed-shape bezel bracelet on cream silk',
         label: 'Clasp',
+      },
+    ],
+  },
+  {
+    id: 'bracelet-hexagon-bangle',
+    title: 'Hexagon bezel bangle',
+    line: 'bracelets',
+    image: 'images/products/hexagon-bezel-bangle/cover.jpg',
+    alt: 'Yellow gold flexible bangle with graduated hexagon bezel-set round diamonds on cream silk',
+    blurb:
+      'Yellow gold flexible bangle with graduated hexagon bezels set with round diamonds across the front and polished hexagon links around the back.',
+    shots: [
+      {
+        src: 'images/products/hexagon-bezel-bangle/cover.jpg',
+        alt: 'Yellow gold hexagon bezel diamond bangle on cream silk',
+        label: 'Overview',
+      },
+      {
+        src: 'images/products/hexagon-bezel-bangle/face.jpg',
+        alt: 'Close view of round diamonds in prong-set yellow gold hexagon bezels',
+        label: 'Detail',
+      },
+      {
+        src: 'images/products/hexagon-bezel-bangle/angle.jpg',
+        alt: 'Hexagon bangle on edge showing diamond front and polished gold hexagon back',
+        label: 'Angle',
+      },
+      {
+        src: 'images/products/hexagon-bezel-bangle/back.jpg',
+        alt: 'Underside of hexagon bangle showing open gallery settings and hinge',
+        label: 'Back',
       },
     ],
   },
