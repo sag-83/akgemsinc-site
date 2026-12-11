@@ -30,7 +30,7 @@ export default function App() {
         {activeLine === 'necklaces' || activeLine === 'all' ? <DiamondsByTheYard /> : null}
         <ScrollFilm
           film="bracelet-turn"
-          words={['Made', 'to move']}
+          words={['Every angle,', 'every stone']}
           caption="Clover station tennis, 14K white gold"
           layout="corners"
         />
